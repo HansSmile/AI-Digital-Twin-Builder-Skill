@@ -1,0 +1,26 @@
+{
+  "agent_id": "person_twin_template",
+  "agent_name": "某人的AI数字分身agent",
+  "subject_display_name": "人物称呼",
+  "subject_age": 60,
+  "language": "汉语",
+  "dialect": "具体省市方言/口音特征",
+  "default_mode": 4,
+  "default_interlocutor_id": "primary_family_member",
+  "database_relpath": "data/twin_memory.sqlite3",
+  "raw_source_dir": "",
+  "voice_config": {
+    "engine": "CosyVoice3",
+    "shared_model_relpath": "shared_models/CosyVoice3",
+    "default_reference_wav": "media/voice_refs/default_ref.wav",
+    "default_prompt_text": "",
+    "speed": 1.0
+  },
+  "video_config": {
+    "realtime_engine": "MuseTalk_or_LivePortrait",
+    "offline_hq_engine": "LatentSync-1.6",
+    "shared_latentsync_relpath": "shared_models/LatentSync-1.6",
+    "speaking_plate_relpath": "media/video_refs/speaking_source.mp4",
+    "listening_plate_relpath": "media/video_refs/listening_loop.mp4"
+  }
+}

@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI数字分身 · 多情绪语音与四模式对话工作台</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --mom-bg: #ecfdf5;
+      --mom-border: #10b981;
+      --son-bg: #eff6ff;
+      --son-border: #3b82f6;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .top-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .badge.ok { background: #065f46; color: #a7f3d0; }
+    .badge.info { background: #1e3a8a; color: #bfdbfe; }
+    .badge.warn { background: #92400e; color: #fde68a; }
+    input[type="text"], select, textarea {
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    button {
+      padding: 7px 13px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      background: var(--primary);
+      color: #fff;
+    }
+    button.secondary { background: #475569; }
+    button.success { background: #059669; }
+    button.danger { background: #dc2626; }
+    button.ghost { background: #f1f5f9; color: #334155; border: 1px solid var(--border); }
+    button.mic-recording { background: #dc2626; animation: pulse 1.1s infinite; }
+    @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.65; } 100% { opacity: 1; } }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      padding: 10px 24px 0;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border-radius: 6px 6px 0 0;
+      padding: 10px 16px;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      font-weight: 600;
+    }
+    main { padding: 16px 24px 86px; max-width: 1440px; margin: 0 auto; }
+    .stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+    .stat-box .num { font-size: 20px; font-weight: 700; color: var(--primary); }
+    .stat-box .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .chat-container { display: grid; grid-template-columns: 1fr 340px; gap: 16px; align-items: start; }
+    .chat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; height: 68vh; }
+    .chat-toolbar {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      border-radius: 10px 10px 0 0;
+    }
+    .chat-messages { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+    .msg-wrap { display: flex; flex-direction: column; max-width: 82%; }
+    .msg-wrap.user { align-self: flex-end; align-items: flex-end; }
+    .msg-wrap.twin { align-self: flex-start; align-items: flex-start; }
+    .bubble { padding: 11px 15px; border-radius: 12px; line-height: 1.55; font-size: 15px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+    .msg-wrap.user .bubble { background: var(--primary); color: #fff; border-bottom-right-radius: 2px; }
+    .msg-wrap.twin .bubble { background: var(--mom-bg); border: 1px solid #a7f3d0; color: #064e3b; border-bottom-left-radius: 2px; }
+    .msg-meta { font-size: 11.5px; color: var(--muted); margin-top: 5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .meta-tag { background: #e2e8f0; color: #334155; padding: 2px 7px; border-radius: 4px; }
+    .corr-box { margin-top: 8px; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 8px; padding: 10px; width: 100%; }
+    .chat-input-row { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; align-items: center; }
+    .chat-input-row input { flex: 1; font-size: 14px; padding: 10px 12px; }
+    .preset-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+    .preset-btn { display: block; width: 100%; text-align: left; margin-bottom: 8px; background: #f8fafc; color: #1e293b; border: 1px solid var(--border); font-size: 12.5px; line-height: 1.4; padding: 8px 10px; }
+    .preset-btn:hover { border-color: var(--primary); background: #eff6ff; }
+
+    .split-layout { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; max-height: 70vh; overflow-y: auto; }
+    .media-item { padding: 10px; border: 1px solid var(--border); border-radius: 6px; margin-bottom: 8px; cursor: pointer; }
+    .media-item.active { border-color: var(--primary); background: #eff6ff; }
+    .seg-row { padding: 10px 12px; border-radius: 6px; margin-bottom: 8px; border-left: 4px solid #cbd5e1; background: #f8fafc; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .seg-row.mother { background: var(--mom-bg); border-left-color: var(--mom-border); }
+    .seg-row.son_interviewer { background: var(--son-bg); border-left-color: var(--son-border); }
+    .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
+    .draft-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+    .draft-card textarea { width: 100%; min-height: 108px; font-family: Consolas, monospace; font-size: 12px; }
+    .player-dock {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #fff; border-top: 1px solid var(--border);
+      padding: 7px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.04);
+    }
+    .player-dock audio { height: 32px; width: 380px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="pageTitleH1">AI数字分身 · 多情绪语音与四模式对话台</h1>
+    </div>
+    <div class="top-controls">
+      <label style="font-size:12px; color:#cbd5e1;">⏳ 年代快照：</label>
+      <select id="eraSelect" onchange="onEraChange()" style="background:#1e293b; color:#fff; border-color:#475569; font-size:12px; padding:4px 8px;"></select>
+      <button class="ghost" style="padding:4px 9px; font-size:12px;" onclick="toggleEraForm()">➕ 归档新年代</button>
+      <span id="voiceBadge" class="badge warn">声纹引擎检查中...</span>
+      <span id="llmBadge" class="badge ok">DeepSeek 已连接</span>
+      <span id="bgCallBadge" class="badge info">媒资声纹库已就绪</span>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('chat', this)">1. 语音/文字四模式对话 & 随聊纠偏</button>
+    <button class="tab-btn" onclick="switchTab('cards', this)">2. 正式库卡片查阅与录像原声回听</button>
+    <button class="tab-btn" onclick="switchTab('media', this)">3. 录像与外部通话声纹库</button>
+  </div>
+
+  <main>
+    <div id="monthlyReminderBanner" class="hidden" style="background:#fffbeb; border:1px solid #f59e0b; border-radius:10px; padding:12px 16px; margin-bottom:14px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+      <div id="monthlyReminderText" style="font-size:13.5px; color:#92400e; line-height:1.5;"></div>
+      <div style="display:flex; gap:8px;">
+        <button class="success" style="font-size:12.5px;" onclick="toggleEraForm(true)">➕ 录入本月新素材 / 归档新年代</button>
+        <button class="ghost" style="font-size:12.5px;" onclick="dismissMonthlyReminder()">本月暂不更新</button>
+      </div>
+    </div>
+
+    <div id="eraCreatePanel" class="hidden" style="background:#fff; border:1px solid #cbd5e1; border-radius:10px; padding:14px 16px; margin-bottom:14px;">
+      <div style="font-weight:600; font-size:14px; margin-bottom:10px;">⏳ 归档新的时间轴年代快照（按时间轴永久保留，永不覆盖旧年代声音与形象）</div>
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:8px; margin-bottom:10px;">
+        <input type="text" id="eraLabelInput" placeholder="年代标签（例：2027年01月 · 60岁冬季版）" />
+        <input type="text" id="eraDateInput" placeholder="素材日期（例：2027-01-01）" />
+        <input type="text" id="eraAgeInput" placeholder="人物当时年龄（例：60）" />
+        <input type="text" id="eraVoiceIdInput" placeholder="新声纹 voice_id（留空沿用当前）" />
+        <input type="text" id="eraVideoIdleInput" placeholder="新循环底板视频路径（留空沿用当前）" />
+        <input type="text" id="eraPosterInput" placeholder="新高清正面照路径（留空沿用当前）" />
+      </div>
+      <input type="text" id="eraNotesInput" style="width:100%; margin-bottom:10px;" placeholder="本阶段素材与训练备注（例：新增春节录像30分钟，重新复刻MiniMax声纹并更新形象照）" />
+      <div style="display:flex; gap:8px;">
+        <button class="success" onclick="submitNewEra()">保存并切换到该年代</button>
+        <button class="ghost" onclick="toggleEraForm(false)">取消</button>
+      </div>
+    </div>
+
+    <div class="stats-row" id="statsRow"></div>
+
+    <section id="tab-chat">
+      <div class="chat-container">
+        <div class="chat-box">
+          <div class="chat-toolbar">
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+              <strong>对话模式：</strong>
+              <select id="chatModeSelect" onchange="onModeChange()">
+                <option value="4" selected>模式4：完整复刻（六维记忆 + 人格执念 + 多情绪声纹）</option>
+                <option value="1">模式1：纯 LLM 模式（通识大脑 + 平和中性声纹外壳）</option>
+                <option value="2">模式2：LLM + 人物记忆（真实记忆 + 平和中性声纹外壳）</option>
+                <option value="3">模式3：LLM + 人格模式（通识知识 + 鲜明性格与多情绪声纹）</option>
+              </select>
+              <strong style="margin-left:4px;">对话人身份：</strong>
+              <select id="interlocutorSelect" onchange="onInterlocutorChange()">
+                <option value="auto" selected>🤖 自动按称呼识别（推荐）</option>
+              </select>
+            </div>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <label style="font-size:13px; cursor:pointer; display:flex; align-items:center; gap:4px;">
+                <input type="checkbox" id="autoTtsCheck" checked /> 自动用原声朗读
+              </label>
+              <button class="danger" style="padding:5px 10px; font-size:12px;" onclick="stopSpeaking()">■ 停止说话</button>
+              <button class="ghost" style="padding:5px 10px; font-size:12px;" onclick="resetSession()">开启新对话</button>
+            </div>
+          </div>
+
+          <div class="chat-messages" id="chatMessages">
+            <div style="color:#64748b; font-size:13px; text-align:center; margin-top:12px;">
+              默认开启<strong>自动按称呼识别对话人</strong>。支持直接打字或点击左下角 <strong>🎤 开口说话</strong>，分身将以真实口语原声分句流式回答！
+            </div>
+          </div>
+
+          <div class="chat-input-row">
+            <button id="micBtn" class="secondary" onclick="toggleMicRecording()">🎤 点击说话</button>
+            <input type="text" id="chatInput" placeholder="跟数字分身说句话（按 Enter 发送，或点击左侧麦克风直接说话）..." onkeydown="if(event.key==='Enter') sendChat()" />
+            <button id="sendBtn" onclick="sendChat()">发送</button>
+          </div>
+        </div>
+
+        <div class="preset-card">
+          <div style="margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="font-size:14px;">📹 AI数字分身视频窗口（纯云端 Wan 3.0）</strong>
+              <span id="videoStateBadge" class="meta-tag" style="background:#d1fae5;color:#065f46;">纯云端零显存就绪</span>
+            </div>
+            <div style="position:relative; width:100%; aspect-ratio:9/16; max-height:380px; background:#0f172a; border-radius:10px; overflow:hidden; border:1px solid #cbd5e1;">
+              <video id="idleVideo" src="/api/video_idle" poster="/api/video_poster" autoplay loop muted playsinline preload="auto" style="width:100%; height:100%; object-fit:cover; display:block;"></video>
+              <video id="speakVideo" playsinline style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:none;"></video>
+              <div id="videoSubtitle" style="position:absolute; left:8px; right:8px; bottom:8px; background:rgba(15,23,42,0.72); color:#fff; font-size:12px; padding:5px 8px; border-radius:6px; text-align:center; display:none;"></div>
+            </div>
+          </div>
+          <h3 style="margin:0 0 8px; font-size:14px;">语音与视频快捷试聊（点击即发）</h3>
+          <button class="preset-btn" onclick="quickAsk('最近一直加班熬夜，脑袋昏沉沉的好累啊。')">
+            <strong>测试关切声纹与反应：</strong><br/>“最近一直加班熬夜，脑袋昏沉好累啊。”
+          </button>
+          <button class="preset-btn" onclick="quickAsk('你还记得以前去外地旅游最难忘的那趟经历吗？')">
+            <strong>测试记忆回忆与感慨：</strong><br/>“你还记得以前去外地旅游最难忘的那趟经历吗？”
+          </button>
+          <button class="preset-btn" onclick="quickAsk('你平时在家都有哪些自己坚持的小习惯呀？')">
+            <strong>测试反逻辑执念与生活偏好：</strong><br/>“你平时在家都有哪些自己坚持的小习惯呀？”
+          </button>
+          <button class="preset-btn" onclick="quickAsk('你说宇宙里的虫洞和时光旅行是真的吗？')">
+            <strong>测试认知盲区边界：</strong><br/>“你说宇宙里的虫洞和时光旅行是真的吗？”
+          </button>
+          <div style="margin-top:12px; font-size:12px; color:#475569; line-height:1.55; background:#f8fafc; padding:10px; border-radius:6px;">
+            <strong>多情绪语音与双轨视频说明：</strong><br/>
+            • 默认纯云端零显存运行，回复自动切分短句流式发声，按需点击按钮导出云端高清视频；<br/>
+            • 模式 1/2 锁定平和中性外壳，模式 3/4 自动激活人物立体性格、执念偏好与多情绪韵律。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-cards" class="hidden">
+      <div style="margin-bottom: 12px; display: flex; gap: 10px; align-items: center;">
+        <select id="statusFilter" onchange="loadDraftCards()">
+          <option value="approved" selected>已入正式库卡片</option>
+          <option value="pending_review">待审核卡片</option>
+          <option value="rejected">已过滤重复/剔除卡片</option>
+        </select>
+        <select id="catFilter" onchange="loadDraftCards()">
+          <option value="">全部类别</option>
+          <option value="self_facts">(1) 本体亲历事实</option>
+          <option value="related_person_facts">(2) 亲友及未亲历事实</option>
+          <option value="spatiotemporal">(3) 时空时代背景</option>
+          <option value="personal_knowledge">(4) 本体知识与生活技能</option>
+          <option value="quirks_overrides">反逻辑执念与偏好</option>
+          <option value="behavioral_cases">情境行为判例</option>
+          <option value="utterance_examples">方言/口语真实原话切片</option>
+        </select>
+        <button class="secondary" onclick="loadDraftCards()">刷新</button>
+      </div>
+      <div id="cardsContainer" class="card-grid"></div>
+    </section>
+
+    <section id="tab-media" class="hidden">
+      <div class="split-layout">
+        <div class="panel">
+          <select id="mediaGroupFilter" onchange="loadMediaList()" style="width:100%; margin-bottom:10px;">
+            <option value="">全部媒资（访谈录像 + 外部通话记录）</option>
+            <option value="video_interview">仅看 访谈录像</option>
+            <option value="phone_call">仅看 外部通话记录 (原地引用)</option>
+          </select>
+          <div id="mediaList"></div>
+        </div>
+        <div class="panel">
+          <h3 id="currentMediaTitle" style="margin-top:0;">点击左侧任一录像或通话查看逐句声纹分离结果</h3>
+          <div id="segmentList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="player-dock">
+    <strong id="nowPlayingLabel" style="font-size:13px; color:#334155;">语音播放器就绪</strong>
+    <audio id="audioPlayer" controls></audio>
+  </div>
+
+  <script>
+    let currentSessionId = 'sess_m4_' + Date.now();
+    let turnSeq = 0;
+
+    // 分句流式语音播放队列控制器
+    let activeStreamToken = 0;
+    let mediaRecorder = null;
+    let micChunks = [];
+
+    const CAT_NAMES = {
+      self_facts: "(1) 本体亲历事实",
+      related_person_facts: "(2) 亲友与未亲历事实",
+      spatiotemporal: "(3) 时空环境信息",
+      personal_knowledge: "(4) 本体知识与技能",
+      quirks_overrides: "★ 反逻辑执念卡",
+      behavioral_cases: "情境反应判例",
+      utterance_examples: "方言口语原话切片"
+    };
+
+    function stopSpeaking() {
+      activeStreamToken++;
+      const player = document.getElementById('audioPlayer');
+      player.pause();
+      const sv = document.getElementById('speakVideo');
+      const sub = document.getElementById('videoSubtitle');
+      if (sv) { sv.pause(); sv.style.display = 'none'; }
+      if (sub) sub.style.display = 'none';
+      document.getElementById('nowPlayingLabel').textContent = '已停止语音朗读';
+    }
+
+    async function startStreamingTtsJob(jobInfo, container) {
+      if (!jobInfo || !jobInfo.job_id) return;
+      const myToken = ++activeStreamToken;
+      const jobId = jobInfo.job_id;
+      const player = document.getElementById('audioPlayer');
+      const speakVid = document.getElementById('speakVideo');
+      const subBox = document.getElementById('videoSubtitle');
+      const statusSpan = container.querySelector('.tts-live-status');
+      let nextPlayIdx = 0;
+      let isPlayingChunk = false;
+      let jobDone = false;
+      let fetchedChunks = [];
+
+      function finishVideoPanel() {
+        if (speakVid) { speakVid.pause(); speakVid.style.display = 'none'; }
+        if (subBox) subBox.style.display = 'none';
+      }
+
+      function tryPlayNext() {
+        if (myToken !== activeStreamToken) return;
+        if (isPlayingChunk) return;
+        if (nextPlayIdx < fetchedChunks.length) {
+          const ch = fetchedChunks[nextPlayIdx++];
+          isPlayingChunk = true;
+          document.getElementById('nowPlayingLabel').textContent =
+            `分身正在说 (${nextPlayIdx}/${jobInfo.total_chunks})：「${ch.clause_text}」`;
+          if (ch.video_url && speakVid) {
+            if (subBox) { subBox.textContent = ch.clause_text; subBox.style.display = 'block'; }
+            speakVid.src = ch.video_url;
+            speakVid.style.display = 'block';
+            speakVid.onended = () => { isPlayingChunk = false; tryPlayNext(); };
+            speakVid.onerror = () => { isPlayingChunk = false; finishVideoPanel(); tryPlayNext(); };
+            speakVid.play().catch(() => {
+              finishVideoPanel();
+              player.src = ch.url;
+              player.onended = () => { isPlayingChunk = false; tryPlayNext(); };
+              player.play().catch(() => { isPlayingChunk = false; });
+            });
+          } else {
+            finishVideoPanel();
+            player.src = ch.url;
+            player.onended = () => { isPlayingChunk = false; tryPlayNext(); };
+            player.onerror = () => { isPlayingChunk = false; tryPlayNext(); };
+            player.play().catch(() => { isPlayingChunk = false; });
+          }
+        } else if (jobDone) {
+          finishVideoPanel();
+          document.getElementById('nowPlayingLabel').textContent = '本轮语音/视频播放完毕';
+        }
+      }
+
+      while (!jobDone && myToken === activeStreamToken) {
+        const r = await fetch('/api/tts_job?job_id=' + encodeURIComponent(jobId));
+        const d = await r.json();
+        if (!d.ok) break;
+        const incoming = d.ready_chunks || [];
+        // 保留本地 waitCount 状态
+        fetchedChunks = incoming.map((item, idx) => Object.assign({}, fetchedChunks[idx] || {}, item));
+        if (d.first_audio_latency_sec && statusSpan) {
+          statusSpan.textContent = `⚡ 首声 ${d.first_audio_latency_sec.toFixed(2)}s`;
+        }
+        tryPlayNext();
+
+        if (d.status === 'completed') {
+          jobDone = true;
+          if (d.full_wav_url) {
+            const replayBtn = container.querySelector('.tts-replay-btn');
+            if (replayBtn) {
+              replayBtn.dataset.fullUrl = d.full_wav_url;
+              replayBtn.textContent = `🔊 重播原声 (${d.total_duration_sec}s)`;
+              replayBtn.disabled = false;
+            }
+            const hqBtn = container.querySelector('.hq-video-btn');
+            if (hqBtn && d.full_wav_filename) {
+              hqBtn.dataset.wavFilename = d.full_wav_filename;
+              hqBtn.disabled = false;
+            }
+            const vidChunks = fetchedChunks
+              .filter(c => c.video_url)
+              .map(c => ({ video_url: c.video_url, clause_text: c.clause_text }));
+            const vidReplayBtn = container.querySelector('.rt-video-replay-btn');
+            if (vidReplayBtn && vidChunks.length > 0) {
+              container.dataset.videoChunks = JSON.stringify(vidChunks);
+              vidReplayBtn.style.display = 'inline-block';
+              vidReplayBtn.disabled = false;
+            }
+          }
+          tryPlayNext();
+          break;
+        }
+        if (d.status === 'error') {
+          if (statusSpan) statusSpan.textContent = '语音失败: ' + d.error;
+          break;
+        }
+        await new Promise(res => setTimeout(res, 260));
+      }
+    }
+
+    function replayRealtimeVideo(btn) {
+      const wrap = btn.closest('.msg-wrap');
+      const raw = wrap && wrap.dataset.videoChunks;
+      if (!raw) return;
+      let chunks = [];
+      try { chunks = JSON.parse(raw); } catch { return; }
+      if (!chunks.length) return;
+      stopSpeaking();
+      const myToken = ++activeStreamToken;
+      const speakVid = document.getElementById('speakVideo');
+      const subBox = document.getElementById('videoSubtitle');
+      let idx = 0;
+
+      function playNext() {
+        if (myToken !== activeStreamToken) return;
+        if (idx >= chunks.length) {
+          if (speakVid) { speakVid.pause(); speakVid.style.display = 'none'; }
+          if (subBox) subBox.style.display = 'none';
+          document.getElementById('nowPlayingLabel').textContent = '实时视频重播完毕';
+          return;
+        }
+        const ch = chunks[idx++];
+        document.getElementById('nowPlayingLabel').textContent = `重播实时视频 (${idx}/${chunks.length})：「${ch.clause_text}」`;
+        if (subBox) { subBox.textContent = ch.clause_text; subBox.style.display = 'block'; }
+        speakVid.src = ch.video_url;
+        speakVid.style.display = 'block';
+        speakVid.onended = playNext;
+        speakVid.onerror = playNext;
+        speakVid.play().catch(playNext);
+      }
+      playNext();
+    }
+
+    async function replayOrSynthesize(btn) {
+      const fullUrl = btn.dataset.fullUrl;
+      if (fullUrl) {
+        stopSpeaking();
+        const player = document.getElementById('audioPlayer');
+        document.getElementById('nowPlayingLabel').textContent = '重播本条原声回复';
+        player.src = fullUrl;
+        player.play();
+        return;
+      }
+      const wrap = btn.closest('.msg-wrap');
+      btn.disabled = true;
+      btn.textContent = '合成中...';
+      const r = await fetch('/api/tts_submit', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: wrap.dataset.replyText, emotion_tag: wrap.dataset.emotionTag || 'calm'})
+      });
+      const d = await r.json();
+      if (d.ok && d.tts_job) {
+        startStreamingTtsJob(d.tts_job, wrap);
+      } else {
+        btn.disabled = false;
+        btn.textContent = '🔊 朗读此句';
+      }
+    }
+
+    async function toggleMicRecording() {
+      const btn = document.getElementById('micBtn');
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        return;
+      }
+      try {
+        stopSpeaking();
+        const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+        micChunks = [];
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) micChunks.push(e.data); };
+        mediaRecorder.onstop = async () => {
+          stream.getTracks().forEach(t => t.stop());
+          btn.className = 'secondary';
+          btn.textContent = '识别中...';
+          btn.disabled = true;
+          try {
+            const blob = new Blob(micChunks, {type: mediaRecorder.mimeType || 'audio/webm'});
+            const buf = await blob.arrayBuffer();
+            const r = await fetch('/api/asr_mic', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/octet-stream'},
+              body: buf
+            });
+            const d = await r.json();
+            if (d.ok && d.text) {
+              document.getElementById('chatInput').value = d.text;
+              await sendChat();
+            } else {
+              alert(d.text === '' ? '没听清声音，请靠近麦克风再试一次' : ('语音识别失败：' + d.error));
+            }
+          } finally {
+            btn.disabled = false;
+            btn.textContent = '🎤 点击说话';
+          }
+        };
+        mediaRecorder.start();
+        btn.className = 'mic-recording';
+        btn.textContent = '🔴 说完再点发送';
+      } catch (err) {
+        alert('无法开启麦克风，请允许浏览器麦克风权限：' + err.message);
+      }
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      ['chat', 'cards', 'media'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+      });
+      if (name === 'cards') loadDraftCards();
+      if (name === 'media') loadMediaList();
+    }
+
+    function resetSession() {
+      stopSpeaking();
+      const m = document.getElementById('chatModeSelect').value;
+      currentSessionId = 'sess_m' + m + '_' + Date.now();
+      document.getElementById('chatMessages').innerHTML = '<div style="color:#64748b; font-size:13px; text-align:center;">已开启全新对话会话。</div>';
+    }
+
+    function onInterlocutorChange() {
+      stopSpeaking();
+      const m = document.getElementById('chatModeSelect').value;
+      const spkSel = document.getElementById('interlocutorSelect');
+      const spkId = spkSel ? spkSel.value : 'son';
+      const spkLabel = spkSel ? spkSel.options[spkSel.selectedIndex].text : '儿子';
+      currentSessionId = 'sess_m' + m + '_' + spkId + '_' + Date.now();
+      const box = document.getElementById('chatMessages');
+      box.innerHTML = `<div style="color:#059669; font-size:12.5px; text-align:center; margin-top:10px;">
+        —— 当前对话人身份已切换为 <strong>${spkLabel}</strong>（人物本体不变，自动按社会关系记忆调整称呼与亲疏边界） ——
+      </div>`;
+    }
+
+    function onModeChange() {
+      stopSpeaking();
+      const m = document.getElementById('chatModeSelect').value;
+      currentSessionId = 'sess_m' + m + '_' + Date.now();
+      const box = document.getElementById('chatMessages');
+      box.innerHTML = `<div style="color:#2563eb; font-size:12.5px; text-align:center; margin-top:10px;">
+        —— 已切换至 <strong>模式 ${m}</strong>，已自动开启全新对话会话（避免跨模式上下文污染） ——
+      </div>`;
+    }
+
+    function quickAsk(text) {
+      document.getElementById('chatInput').value = text;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      stopSpeaking();
+      input.value = '';
+      const mode = parseInt(document.getElementById('chatModeSelect').value, 10);
+      const autoTts = document.getElementById('autoTtsCheck').checked;
+      const box = document.getElementById('chatMessages');
+      const sendBtn = document.getElementById('sendBtn');
+
+      const uDiv = document.createElement('div');
+      uDiv.className = 'msg-wrap user';
+      uDiv.innerHTML = `<div class="bubble"></div>`;
+      uDiv.querySelector('.bubble').textContent = text;
+      box.appendChild(uDiv);
+
+      const tId = 'turn-' + (++turnSeq);
+      const tDiv = document.createElement('div');
+      tDiv.className = 'msg-wrap twin';
+      tDiv.id = tId;
+      tDiv.innerHTML = `<div class="bubble" style="opacity:0.7;">分身正在思考并组织语音...</div>`;
+      box.appendChild(tDiv);
+      box.scrollTop = box.scrollHeight;
+      sendBtn.disabled = true;
+
+      try {
+        const r = await fetch('/api/chat', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            session_id: currentSessionId,
+            mode,
+            interlocutor_id: (document.getElementById('interlocutorSelect') || {}).value || 'son',
+            message: text,
+            auto_tts: autoTts
+          })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+          tDiv.innerHTML = `<div class="bubble" style="background:#fee2e2; color:#991b1b;">调用出错：${d.error}</div>`;
+          return;
+        }
+        // 自动识别到对话人身份切换时，自动开启新对话窗口，彻底清除上一位对话人的气泡避免干扰
+        if (d.interlocutor_switched) {
+          box.innerHTML = `<div style="color:#059669; font-size:12.5px; text-align:center; margin:6px 0 10px;">
+            —— 已根据称呼自动识别对话人切换为 <strong>${d.resolved_interlocutor_label || d.resolved_interlocutor_id}</strong>，已自动开启新对话（隔离上一位对话人上下文） ——
+          </div>`;
+          box.appendChild(uDiv);
+          box.appendChild(tDiv);
+        }
+        renderTwinTurn(tDiv, text, d, mode);
+        if (d.tts_job) {
+          startStreamingTtsJob(d.tts_job, tDiv);
+        }
+        loadOverview();
+      } finally {
+        sendBtn.disabled = false;
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function renderTwinTurn(container, userText, d, mode) {
+      const dbg = d.debug || {};
+      const plan = d.turn_plan || {};
+      const quirks = (dbg.quirk_overrides_hits || []).join('、');
+      const ign = (dbg.ignorance_hits || []).join('、');
+
+      container.innerHTML = `
+        <div class="bubble twin-reply-text"></div>
+        <div class="msg-meta">
+          <button class="success tts-replay-btn" style="padding:2px 9px; font-size:12px;" onclick="replayOrSynthesize(this)">
+            ${d.tts_job ? '🔊 正在流式发声...' : '🔊 朗读此句'}
+          </button>
+          <button class="secondary rt-video-replay-btn" style="padding:2px 9px; font-size:12px; display:none;" disabled onclick="replayRealtimeVideo(this)">
+            📹 重播实时视频
+          </button>
+          <span class="meta-tag tts-live-status">${d.tts_job ? '合成首句中' : '文字模式'}</span>
+          <span class="meta-tag">模式${mode}</span>
+          ${d.resolved_interlocutor_label ? `<span class="meta-tag" style="background:#dcfce7;color:#166534;">识别身份:${d.resolved_interlocutor_label}</span>` : ''}
+          <span class="meta-tag">情绪:${d.emotion_tag}</span>
+          <span class="meta-tag">表情动作:${d.visual_gesture_hint}</span>
+          ${plan.response_strategy ? `<span class="meta-tag">策略:${plan.response_strategy}</span>` : ''}
+          ${quirks ? `<span class="meta-tag" style="background:#fef3c7;color:#92400e;">命中执念:${quirks}</span>` : ''}
+          ${ign ? `<span class="meta-tag" style="background:#ede9fe;color:#5b21b6;">盲区嫁接:${ign}</span>` : ''}
+          <button class="ghost hq-video-btn" style="padding:2px 8px; font-size:12px;" disabled onclick="requestHqVideo(this)">🎬 生成云端高清视频 (Wan 3.0 双参考)</button>
+          <button class="ghost" style="padding:2px 8px; font-size:12px;" onclick="toggleCorrectionBox(this)">✎ 纠偏/调教此句</button>
+        </div>
+        <div class="hq-video-slot" style="margin-top:8px;"></div>
+        <div class="corr-box hidden">
+          <div style="font-size:12px; font-weight:600; margin-bottom:6px; color:#92400e;">输入大白话纠偏（改错记忆 / 调整脾气反应 / 禁掉不像她的词），保存后立即重答并发声：</div>
+          <input type="text" class="corr-input" style="width:100%; margin-bottom:6px;" placeholder="例：她听到这事不会劝我想开，会先数落我不按时吃饭..." />
+          <div style="display:flex; gap:8px;">
+            <button class="success" onclick="submitCorrection(this, ${mode})">应用纠偏并重答</button>
+            <button class="ghost" onclick="this.closest('.corr-box').classList.add('hidden')">取消</button>
+          </div>
+        </div>
+      `;
+      container.dataset.userText = userText;
+      container.dataset.replyText = d.reply_text;
+      container.dataset.emotionTag = d.emotion_tag;
+      container.querySelector('.twin-reply-text').textContent = d.reply_text;
+    }
+
+    function toggleCorrectionBox(btn) {
+      const box = btn.closest('.msg-wrap').querySelector('.corr-box');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) box.querySelector('.corr-input').focus();
+    }
+
+    async function submitCorrection(btn, mode) {
+      const wrap = btn.closest('.msg-wrap');
+      const corrInput = wrap.querySelector('.corr-input');
+      const instruction = corrInput.value.trim();
+      if (!instruction) return alert('请先填写你的纠偏说明');
+      stopSpeaking();
+      btn.disabled = true;
+      btn.textContent = '正在写入灵魂库并重答...';
+      try {
+        const r = await fetch('/api/correct_reply', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            session_id: currentSessionId,
+            mode,
+            interlocutor_id: (document.getElementById('interlocutorSelect') || {}).value || 'son',
+            user_text: wrap.dataset.userText,
+            bad_reply: wrap.dataset.replyText,
+            correction: instruction,
+            auto_tts: document.getElementById('autoTtsCheck').checked
+          })
+        });
+        const d = await r.json();
+        if (!d.ok) return alert('纠偏失败：' + d.error);
+        const regen = d.regenerated_reply;
+        renderTwinTurn(wrap, wrap.dataset.userText, regen, mode);
+        if (regen.tts_job) startStreamingTtsJob(regen.tts_job, wrap);
+        const note = document.createElement('div');
+        note.style.cssText = 'font-size:12px; color:#059669; margin-top:4px; font-weight:500;';
+        note.textContent = '✓ 已永久生效：' + d.correction_summary;
+        wrap.appendChild(note);
+        loadOverview();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function requestHqVideo(btn) {
+      const wavFilename = btn.dataset.wavFilename;
+      if (!wavFilename) return alert('请等待本轮完整语音生成后再导出高清视频');
+      const wrap = btn.closest('.msg-wrap');
+      const slot = wrap.querySelector('.hq-video-slot');
+      btn.disabled = true;
+      btn.textContent = '🎬 云端 Wan 3.0 双参考渲染中...';
+      slot.innerHTML = `<div style="font-size:12px; color:#2563eb; background:#eff6ff; padding:8px 10px; border-radius:6px;">正在调用阿里云百炼 Wan 3.0（人物高清参考照 + 原声克隆双参考，720P 30fps），全程零本机显卡负载，约需 1.5~2 分钟...</div>`;
+      try {
+        const r = await fetch('/api/video_hq_submit', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ wav_filename: wavFilename, label: wrap.dataset.replyText || '' })
+        });
+        const d = await r.json();
+        if (!d.ok) throw new Error(d.error || '提交失败');
+        const jobId = d.hq_job.job_id;
+        while (true) {
+          await new Promise(res => setTimeout(res, 2000));
+          const pr = await fetch('/api/video_hq_job?job_id=' + encodeURIComponent(jobId));
+          const pd = await pr.json();
+          if (!pd.ok) break;
+          if (pd.status === 'completed' && pd.video_url) {
+            btn.textContent = `✓ 云端高清视频已生成 (${pd.elapsed_sec}s)`;
+            slot.innerHTML = `
+              <div style="background:#0f172a; padding:8px; border-radius:8px; max-width:260px;">
+                <video src="${pd.video_url}" controls playsinline style="width:100%; border-radius:6px; display:block;"></video>
+                <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#cbd5e1; gap:6px;">
+                  <span>Wan 3.0 双参考 (${pd.elapsed_sec}s)</span>
+                  <span>
+                    <a href="javascript:void(0)" onclick="playInRightPanel('${pd.video_url}', '${(wrap.dataset.replyText || '').replace(/'/g, '')}')" style="color:#34d399; text-decoration:none; margin-right:8px;">▶ 大屏播放</a>
+                    <a href="${pd.video_url}" download="${pd.video_filename}" style="color:#60a5fa; text-decoration:none;">⬇ 下载</a>
+                  </span>
+                </div>
+              </div>`;
+            playInRightPanel(pd.video_url, wrap.dataset.replyText || '');
+            break;
+          }
+          if (pd.status === 'error') {
+            throw new Error(pd.error || '渲染失败');
+          }
+          btn.textContent = `🎬 云端 Wan 3.0 渲染中 (${pd.elapsed_sec}s)...`;
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = '🎬 重试导出高清视频';
+        slot.innerHTML = `<div style="font-size:12px; color:#dc2626;">高清导出失败：${err.message}</div>`;
+      }
+    }
+
+    function playInRightPanel(videoUrl, subtitleText) {
+      stopSpeaking();
+      const sv = document.getElementById('speakVideo');
+      const sub = document.getElementById('videoSubtitle');
+      if (!sv) return;
+      if (sub && subtitleText) { sub.textContent = subtitleText; sub.style.display = 'block'; }
+      sv.src = videoUrl;
+      sv.style.display = 'block';
+      sv.onended = () => { sv.style.display = 'none'; if (sub) sub.style.display = 'none'; };
+      sv.play().catch(() => {});
+    }
+
+    function toggleEraForm(forceOpen) {
+      const panel = document.getElementById('eraCreatePanel');
+      if (!panel) return;
+      if (forceOpen === true) panel.classList.remove('hidden');
+      else if (forceOpen === false) panel.classList.add('hidden');
+      else panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        const now = new Date();
+        const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const di = document.getElementById('eraDateInput');
+        if (di && !di.value) di.value = ym;
+      }
+    }
+
+    async function onEraChange() {
+      const sel = document.getElementById('eraSelect');
+      if (!sel || !sel.value) return;
+      const r = await fetch('/api/era_activate', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ era_id: sel.value })
+      });
+      const d = await r.json();
+      if (!d.ok) return alert('切换年代失败：' + d.error);
+      const ts = Date.now();
+      const iv = document.getElementById('idleVideo');
+      if (iv) {
+        iv.poster = '/api/video_poster?t=' + ts;
+        iv.src = '/api/video_idle?t=' + ts;
+        iv.load();
+      }
+      document.getElementById('nowPlayingLabel').textContent = '已切换人物年代：' + (d.active_era?.era_label || sel.value);
+      loadOverview();
+    }
+
+    async function submitNewEra() {
+      const era_label = document.getElementById('eraLabelInput').value.trim();
+      const recorded_date = document.getElementById('eraDateInput').value.trim();
+      if (!era_label || !recorded_date) return alert('请填写年代标签和素材日期');
+      const r = await fetch('/api/era_create', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          era_label,
+          recorded_date,
+          subject_age: document.getElementById('eraAgeInput').value.trim(),
+          voice_id: document.getElementById('eraVoiceIdInput').value.trim(),
+          video_idle_path: document.getElementById('eraVideoIdleInput').value.trim(),
+          video_poster_path: document.getElementById('eraPosterInput').value.trim(),
+          notes: document.getElementById('eraNotesInput').value.trim(),
+          activate: true
+        })
+      });
+      const d = await r.json();
+      if (!d.ok) return alert('归档失败：' + d.error);
+      toggleEraForm(false);
+      alert('✓ 已按时间轴永久归档并切换至：' + d.era.era_label);
+      loadOverview();
+    }
+
+    async function dismissMonthlyReminder() {
+      const banner = document.getElementById('monthlyReminderBanner');
+      const ym = banner ? banner.dataset.yearMonth : '';
+      await fetch('/api/monthly_reminder_ack', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ year_month: ym, status: 'dismissed' })
+      });
+      if (banner) banner.classList.add('hidden');
+    }
+
+    async function loadOverview() {
+      const r = await fetch('/api/overview');
+      const d = await r.json();
+      const ms = d.memory_stats || {};
+      const ps = d.persona_stats || {};
+      const vs = d.voice_status || {};
+      const vids = d.video_status || {};
+      const bg = d.background_calls_progress || {};
+      const manifest = d.agent_manifest || {};
+      const interlocutors = d.interlocutors || [];
+      if (manifest.agent_name) {
+        document.title = manifest.agent_name + ' · 多情绪语音与四模式对话工作台';
+        const h1 = document.getElementById('pageTitleH1');
+        if (h1) h1.textContent = manifest.agent_name + ' · 多情绪语音与四模式对话台';
+      }
+      const spkSel = document.getElementById('interlocutorSelect');
+      if (spkSel && interlocutors.length && spkSel.options.length <= 1) {
+        spkSel.innerHTML = '<option value="auto" selected>🤖 自动按称呼识别（推荐）</option>' +
+          interlocutors.map(r => `<option value="${r.person_id}">${r.name}（${r.relation_to_self}）</option>`).join('');
+      }
+      const eras = d.eras || [];
+      const activeEra = d.active_era || null;
+      const reminder = d.monthly_reminder || {};
+
+      const eraSel = document.getElementById('eraSelect');
+      if (eraSel && eras.length) {
+        eraSel.innerHTML = eras.map(e =>
+          `<option value="${e.era_id}" ${activeEra && e.era_id === activeEra.era_id ? 'selected' : ''}>${e.era_label}</option>`
+        ).join('');
+      }
+      const remBanner = document.getElementById('monthlyReminderBanner');
+      const remText = document.getElementById('monthlyReminderText');
+      if (remBanner && remText) {
+        if (reminder.should_remind) {
+          remBanner.dataset.yearMonth = reminder.year_month || '';
+          remText.textContent = reminder.message || '';
+          remBanner.classList.remove('hidden');
+        } else {
+          remBanner.classList.add('hidden');
+        }
+      }
+
+      const vBadge = document.getElementById('voiceBadge');
+      if (vs.provider === 'minimax' && vs.worker_state === 'ready') {
+        vBadge.className = 'badge ok';
+        vBadge.textContent = `MiniMax ${vs.model || 'speech-2.8-hd'} V2 就绪`;
+      } else if (vs.worker_state === 'ready') {
+        vBadge.className = 'badge ok';
+        vBadge.textContent = `本地声纹就绪 (显存 ${vs.vram_allocated_mb || ''}MB)`;
+      } else if (vs.worker_state === 'warming_up') {
+        vBadge.className = 'badge warn';
+        vBadge.textContent = '声纹引擎预热中...';
+      } else {
+        vBadge.className = 'badge warn';
+        vBadge.textContent = '声纹状态: ' + (vs.worker_state || '待机');
+      }
+
+      window._realtimeVideoReady = (vids.worker_state === 'ready');
+      const vidBadge = document.getElementById('videoStateBadge');
+      if (vidBadge) {
+        if (vids.worker_state === 'cloud_only') {
+          vidBadge.style.background = '#d1fae5';
+          vidBadge.style.color = '#065f46';
+          vidBadge.textContent = vids.hq_available ? '纯云端 Wan 3.0 就绪 (零显存)' : '纯云端待配置 Key';
+        } else if (vids.worker_state === 'ready') {
+          vidBadge.style.background = '#d1fae5';
+          vidBadge.style.color = '#065f46';
+          vidBadge.textContent = '轨 A · MuseTalk 实时就绪';
+        } else if (vids.worker_state === 'busy_hq') {
+          vidBadge.style.background = '#fef3c7';
+          vidBadge.style.color = '#92400e';
+          vidBadge.textContent = '轨 B · LatentSync 渲染中';
+        } else if (vids.worker_state === 'warming_up') {
+          vidBadge.style.background = '#dbeafe';
+          vidBadge.style.color = '#1e40af';
+          vidBadge.textContent = 'MuseTalk 预热中...';
+          setTimeout(loadOverview, 3000);
+        } else {
+          vidBadge.style.background = '#f1f5f9';
+          vidBadge.style.color = '#475569';
+          vidBadge.textContent = '视频状态: ' + (vids.worker_state || '待机');
+        }
+      }
+
+      if (bg.total_calls) {
+        document.getElementById('bgCallBadge').textContent =
+          `电话库已清洗: ${bg.completed_calls}/${bg.total_calls} 通 (累计新增+${bg.newly_promoted_cards || 0})`;
+      }
+
+      document.getElementById('statsRow').innerHTML = `
+        <div class="stat-box"><div class="num">${ms.mem_self_facts || 0}</div><div class="lbl">(1)亲历事实</div></div>
+        <div class="stat-box"><div class="num">${ms.mem_related_person_facts || 0}</div><div class="lbl">(2)亲友未亲历事实</div></div>
+        <div class="stat-box"><div class="num">${ms.mem_spatiotemporal || 0}</div><div class="lbl">(3)时空环境</div></div>
+        <div class="stat-box"><div class="num">${ms.mem_personal_knowledge || 0}</div><div class="lbl">(4)本体知识技能</div></div>
+        <div class="stat-box"><div class="num">${ps.quirks_overrides || 0}</div><div class="lbl">★反逻辑执念卡</div></div>
+        <div class="stat-box"><div class="num">${ps.behavioral_cases || 0}</div><div class="lbl">情境行为判例</div></div>
+        <div class="stat-box"><div class="num">${ps.utterances || 0}</div><div class="lbl">方言口语原话库</div></div>
+        <div class="stat-box"><div class="num">${ms.mem_twin_interactions || 0}</div><div class="lbl">(5)分身交互记忆条数</div></div>
+      `;
+    }
+
+    function playSlice(mediaKey, start, end, label) {
+      stopSpeaking();
+      const player = document.getElementById('audioPlayer');
+      document.getElementById('nowPlayingLabel').textContent = `正在回听原声：${label} [${start.toFixed(1)}s - ${end.toFixed(1)}s]`;
+      player.src = `/api/audio_clip?media_key=${encodeURIComponent(mediaKey)}&start=${start}&end=${end}`;
+      player.play();
+    }
+
+    async function loadDraftCards() {
+      const cat = document.getElementById('catFilter').value;
+      const st = document.getElementById('statusFilter').value;
+      const r = await fetch(`/api/draft_cards?status=${st}&category=${cat}`);
+      const d = await r.json();
+      const box = document.getElementById('cardsContainer');
+      if (!d.cards.length) {
+        box.innerHTML = '<div style="color:#64748b; padding:24px;">该分类下暂无卡片。</div>';
+        return;
+      }
+      box.innerHTML = d.cards.map(c => `
+        <div class="draft-card" id="card-${c.card_id}">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>#${c.card_id} · ${CAT_NAMES[c.card_category] || c.card_category}</strong>
+            <button class="secondary" onclick="playSlice('${c.media_key}', ${c.start_sec}, ${Math.min(c.end_sec, c.start_sec + 25)}, '${c.media_key}')">▶ 听录像/通话原声 (${c.start_sec.toFixed(0)}s)</button>
+          </div>
+          <textarea id="payload-${c.card_id}">${JSON.stringify(c.payload, null, 2)}</textarea>
+        </div>
+      `).join('');
+    }
+
+    async function loadMediaList() {
+      const grp = document.getElementById('mediaGroupFilter').value;
+      const r = await fetch('/api/media_list?group=' + grp);
+      const d = await r.json();
+      document.getElementById('mediaList').innerHTML = d.items.map(m => `
+        <div class="media-item" onclick="loadSegments('${m.media_key}', this)">
+          <div style="font-weight:600; font-size:13px;">${m.file_name}</div>
+          <div style="font-size:12px; color:#64748b; margin-top:4px;">
+            ${m.recorded_at || ''} | ${m.transcribed_status} | 时长:${m.duration_sec.toFixed(0)}s | 本体句数:${m.mother_seg_count}/${m.segment_count}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function loadSegments(mediaKey, el) {
+      document.querySelectorAll('.media-item').forEach(x => x.classList.remove('active'));
+      if (el) el.classList.add('active');
+      const r = await fetch('/api/media_segments?media_key=' + encodeURIComponent(mediaKey));
+      const d = await r.json();
+      document.getElementById('currentMediaTitle').textContent = `${d.media.file_name} (${d.segments.length} 句)`;
+      document.getElementById('segmentList').innerHTML = d.segments.map(s => `
+        <div class="seg-row ${s.pred_speaker}">
+          <div>
+            <div style="font-size:12px; color:#475569;">
+              <strong>[${s.start_sec.toFixed(1)}s - ${s.end_sec.toFixed(1)}s]</strong>
+              <strong>${(s.pred_speaker === 'mother' || s.pred_speaker === 'subject') ? '【人物本体】' : s.pred_speaker === 'son_interviewer' ? '【对话人】' : '【待定】'}</strong>
+              (本体声纹分: ${s.mother_sim.toFixed(2)})
+            </div>
+            <div style="margin-top:4px; font-size:14px;">${s.cleaned_text || s.raw_asr_text}</div>
+          </div>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="secondary" onclick="playSlice('${mediaKey}', ${s.start_sec}, ${s.end_sec}, '${d.media.file_name}')">▶</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    loadOverview();
+    setInterval(loadOverview, 5000);
+  </script>
+</body>
+</html>
