@@ -72,7 +72,7 @@ class VideoSynthesisService:
         )
 
     def is_hq_available(self) -> bool:
-        # 优先使用阿里云百炼 Token Plan 云端 Wan 3.0 Video（零本机显存消耗、绝不触发笔记本重启）
+        # 优先使用阿里云百炼 Token Plan 云端 HappyWan（默认 480P，零本机显存消耗、绝不触发笔记本重启）
         cfg_path = WORKSPACE_ROOT / ".runtime" / "dashscope_config.json"
         if cfg_path.is_file():
             try:
@@ -229,7 +229,7 @@ class VideoSynthesisService:
         return dict(rec)
 
     def _run_hq_worker(self, job_id: str, wav_path: Path, out_mp4: Path) -> None:
-        """轨 B 云端渲染：调用阿里云百炼 Token Plan wan3.0-video，零本机显存占用、无需暂停轨 A。"""
+        """轨 B 云端渲染：调用阿里云百炼 HappyWan（默认 480P，最长 45 秒），零本机显存占用、无需暂停轨 A。"""
         t0 = time.time()
         with self._lock:
             self._hq_jobs[job_id]["status"] = "rendering"
@@ -238,7 +238,9 @@ class VideoSynthesisService:
         try:
             cfg = json.loads((WORKSPACE_ROOT / ".runtime" / "dashscope_config.json").read_text(encoding="utf-8"))
             api_key = str(cfg["api_key"]).strip()
-            tp_base = "https://token-plan.cn-beijing.maas.aliyuncs.com"
+            hq_model = str(cfg.get("hq_video_model") or "happywan").strip()
+            hq_resolution = str(cfg.get("hq_video_resolution") or "480P").strip()
+            tp_base = str(cfg.get("token_plan_base_url") or "https://token-plan.cn-beijing.maas.aliyuncs.com").rstrip("/")
 
             ref_img = self.poster_image_path
             if not ref_img.is_file():
@@ -246,7 +248,7 @@ class VideoSynthesisService:
             if not ref_img.is_file():
                 raise FileNotFoundError(f"未找到人物高清正面参考图: {ref_img}")
 
-            # 根据回复音频时长自动决定云端视频秒数（5~15秒），并截取 <=12s 音频作为 reference_audio
+            # 根据回复音频时长自动决定云端视频秒数（5~45秒），并截取 <=12s 音频作为 reference_audio
             dur_sec = 6
             ref_wav_bytes = wav_path.read_bytes()
             try:
@@ -254,7 +256,7 @@ class VideoSynthesisService:
                     sr = max(wf.getframerate(), 1)
                     n_frames = wf.getnframes()
                     raw_dur = n_frames / float(sr)
-                    dur_sec = max(5, min(30, int(round(raw_dur))))
+                    dur_sec = max(5, min(45, int(round(raw_dur))))
                     max_ref_frames = int(12 * sr)
                     if n_frames > max_ref_frames:
                         import io
@@ -279,7 +281,7 @@ class VideoSynthesisService:
                 f"固定机位，人物长相、发型、衣服和背景保持与参考图一致，嘴型与声音严格同步。"
             )
             payload = {
-                "model": "wan3.0-video",
+                "model": hq_model,
                 "input": {
                     "prompt": prompt,
                     "media": [
@@ -288,7 +290,7 @@ class VideoSynthesisService:
                     ],
                 },
                 "parameters": {
-                    "resolution": "720P",
+                    "resolution": hq_resolution,
                     "duration": dur_sec,
                     "audio": True,
                 },
@@ -308,7 +310,7 @@ class VideoSynthesisService:
                 sub = json.loads(resp.read().decode("utf-8"))
             task_id = (sub.get("output") or {}).get("task_id")
             if not task_id:
-                raise RuntimeError(f"Wan 3.0 提交失败: {sub}")
+                raise RuntimeError(f"{hq_model} 提交失败: {sub}")
 
             # 轮询云端任务直到 SUCCEEDED
             video_url = None
@@ -327,10 +329,10 @@ class VideoSynthesisService:
                     video_url = out.get("video_url") or (out.get("results") or {}).get("video_url")
                     break
                 if st in ("FAILED", "CANCELED"):
-                    raise RuntimeError(f"Wan 3.0 云端渲染失败: {pd}")
+                    raise RuntimeError(f"{hq_model} 云端渲染失败: {pd}")
 
             if not video_url:
-                raise RuntimeError("Wan 3.0 云端渲染超时或未返回视频链接")
+                raise RuntimeError(f"{hq_model} 云端渲染超时或未返回视频链接")
 
             urllib.request.urlretrieve(video_url, str(out_mp4))
             with self._lock:

@@ -37,12 +37,13 @@
      "provider": "minimax"
    }
    ```
-3. **`.runtime/dashscope_config.json`**（按需云端 720P 精品视频 — 阿里云百炼 `wan3.0-video`）：
+3. **`.runtime/dashscope_config.json`**（按需云端精品视频 — 阿里云百炼 `happywan`，默认 `480P`）：
    ```json
    {
      "api_key": "sk-sp-你的百炼TokenPlan密钥",
-     "base_url": "https://dashscope.aliyuncs.com",
-     "hq_video_model": "wan3.0-video"
+     "token_plan_base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com",
+     "hq_video_model": "happywan",
+     "hq_video_resolution": "480P"
    }
    ```
 
