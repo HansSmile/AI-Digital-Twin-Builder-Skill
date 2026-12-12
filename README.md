@@ -3,7 +3,8 @@
 一套通用、可复用、跨平台的 **AI 数字分身采集、建模、训练与 Agent 制作全流程技能包与本地工作台**。  
 适用于 **Antigravity、Codex、Claude Code 及豆包（Doubao）** 等 AI 助手，用于引导创作者从原始视频、音频、通话记录与照片出发，构建高拟真、有记忆边界、有真实矛盾性格的个人数字分身 Agent。
 
-> 完整技能定义与 AI 助手操作规范请参见 [SKILL.md](./SKILL.md)；跨平台接入方式请参见 [references/cross_platform_usage_guide.md](./references/cross_platform_usage_guide.md)。
+> 完整技能定义与 AI 助手操作规范请参见 [SKILL.md](./SKILL.md)；跨平台接入方式请参见 [references/cross_platform_usage_guide.md](./references/cross_platform_usage_guide.md)。  
+> **人物本体素材采集指南**：[MVP 最小可用版（1小时快速跑通）](./references/collection_guide_mvp.md) ｜ [Pro 全面升级版（六维记忆 + 6大情绪声纹 + 多表情视频 + 跨50年归档）](./references/collection_guide_pro.md)。
 
 ---
 
@@ -60,6 +61,8 @@ AI数字分身制作skill/
 ├── scripts/
 │   └── create_new_twin.py                    # 一键初始化任意新人物数字分身脚手架
 ├── references/
+│   ├── collection_guide_mvp.md               # 人物本体素材采集指南（MVP 最小可用版）
+│   ├── collection_guide_pro.md               # 人物本体素材采集指南（Pro 全面升级版）
 │   ├── memory_and_modes_spec.md              # 六维记忆与四模式隔离详细规范
 │   └── cross_platform_usage_guide.md         # Antigravity / Codex / Claude Code / 豆包使用指南
 └── templates/
