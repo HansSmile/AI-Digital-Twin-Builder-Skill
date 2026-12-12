@@ -28,7 +28,7 @@
   - 聊天界面直接用自然语言指出事实错误、称呼偏差或语气不对，实时原子更新 SQLite 记忆与人格规则并重答。
 - **云端高拟真声纹与双轨视频 (`engine/voice_service.py`, `engine/video_service.py`)**
   - **语音**：默认接入 MiniMax `speech-2.8-hd`（24kHz+ 纯净素材复刻，保留原生声带质感，零本地显存），兼容本地 `GPT-SoVITS v2Pro` / `CosyVoice3 + LoRA`；
-  - **视频**：轨 A 保留实时视频插槽（默认播放人物真实高清呼吸/倾听原片，零违和感），轨 B 按需调用阿里云百炼 `happywan` 全模态参考模式（参考照 + 参考语音，默认 480P，最长 45 秒，零本机显存）。
+  - **视频**：轨 A 保留实时视频插槽（默认播放人物真实高清呼吸/倾听原片，零违和感），轨 B 按需调用阿里云百炼 `wan3.0-video`（默认 720P，**优先使用真实说话视频切片 `reference_video` + 参考语音 `reference_audio` 双参考**，无视频切片时自动回退正面参考照，零本机显存）。
 - **跨 50 年年代时间轴与每月 1 号更新提醒 (`engine/era_timeline.py`)**
   - 每次使用新素材重新复刻声音与形象均按时间归档为独立年代快照，永不覆盖历史版本，支持随时切换回人物不同人生阶段的声音与形象。
 
@@ -51,7 +51,7 @@ AI数字分身制作skill/
 │   ├── batch_extractor.py                    # DeepSeek 批量多维记忆/原话萃取管线
 │   ├── speaker_diarizer.py                   # CAM++ 声纹分离与转写工具
 │   ├── voice_service.py                      # 云端/本地多情绪流式语音服务
-│   ├── video_service.py                      # 双轨视频调度（实时占位 + 云端 HappyWan 480P）
+│   ├── video_service.py                      # 双轨视频调度（实时占位 + 云端 Wan 3.0 720P 视频切片优先）
 │   ├── video_worker_daemon.py                # 可选本地实时视频常驻 Worker 接口
 │   ├── media_interfaces.py                   # 多模态资产与环境检测接口
 │   └── llm_client.py                         # OpenAI 兼容大模型客户端
@@ -79,7 +79,7 @@ AI数字分身制作skill/
 - 推荐按需准备云端 API 配置（存放于工作区上层的 `.runtime/` 目录，**切勿提交到公开仓库**）：
   - `.runtime/llm_config.json`（DeepSeek 或任意 OpenAI 兼容接口）
   - `.runtime/minimax_config.json`（可选，MiniMax 语音克隆与合成）
-  - `.runtime/dashscope_config.json`（可选，阿里云百炼 `happywan` 云端视频生成，默认 480P）
+  - `.runtime/dashscope_config.json`（可选，阿里云百炼 `wan3.0-video` 720P 精品视频生成，优先视频切片参考）
 
 ### 2. 一键初始化新人物数字分身
 

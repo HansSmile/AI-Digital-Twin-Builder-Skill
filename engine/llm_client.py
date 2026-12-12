@@ -84,14 +84,26 @@ class DeepSeekClient:
             },
             method="POST",
         )
-        try:
-            with urllib.request.urlopen(req, timeout=self.config.timeout_seconds) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            raise LLMClientError(f"DeepSeek HTTP {exc.code}: {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise LLMClientError(f"DeepSeek 网络连接失败: {exc.reason}") from exc
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        last_err: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                with opener.open(req, timeout=self.config.timeout_seconds) as resp:
+                    body = json.loads(resp.read().decode("utf-8"))
+                last_err = None
+                break
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", errors="replace")
+                raise LLMClientError(f"DeepSeek HTTP {exc.code}: {detail}") from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                last_err = exc
+                if attempt < 2:
+                    import time
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+        if last_err is not None:
+            reason = getattr(last_err, "reason", str(last_err))
+            raise LLMClientError(f"DeepSeek 网络连接失败: {reason}") from last_err
 
         try:
             return str(body["choices"][0]["message"]["content"])

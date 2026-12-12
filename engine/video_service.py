@@ -40,6 +40,9 @@ class VideoSynthesisService:
         poster_dir = self.agent_dir / "outputs" / "video_bakeoff_cloud"
         poster_candidates = list(poster_dir.glob("*frontal_ref*.jpg")) if poster_dir.is_dir() else []
         self.poster_image_path = poster_candidates[0] if poster_candidates else (poster_dir / "frontal_ref.jpg")
+        vref_dir = self.agent_dir / "media" / "video_refs"
+        ref_vid_candidates = list(vref_dir.glob("*ref_video*.mp4")) if vref_dir.is_dir() else []
+        self.ref_video_path: Optional[Path] = ref_vid_candidates[0] if ref_vid_candidates else None
         self.realtime_out_dir = self.agent_dir / "outputs" / "realtime_video"
         self.hq_out_dir = self.agent_dir / "outputs" / "hq_video"
         self.realtime_out_dir.mkdir(parents=True, exist_ok=True)
@@ -72,11 +75,11 @@ class VideoSynthesisService:
         )
 
     def is_hq_available(self) -> bool:
-        # 优先使用阿里云百炼 Token Plan 云端 HappyWan（默认 480P，零本机显存消耗、绝不触发笔记本重启）
+        # 优先使用阿里云百炼 Token Plan 云端 Wan 3.0 Video（默认 720P，优先视频切片+原声双参考，零本机显存消耗）
         cfg_path = WORKSPACE_ROOT / ".runtime" / "dashscope_config.json"
         if cfg_path.is_file():
             try:
-                cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+                cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
                 key = str(cfg.get("api_key", "")).strip()
                 if key and not key.startswith("YOUR_"):
                     return True
@@ -207,7 +210,7 @@ class VideoSynthesisService:
             raise FileNotFoundError(f"未找到音频文件: {wav_path}")
 
         job_id = uuid.uuid4().hex[:12]
-        out_name = f"mother_hq_{job_id}.mp4"
+        out_name = f"twin_hq_{job_id}.mp4"
         out_mp4 = self.hq_out_dir / out_name
         rec: Dict[str, Any] = {
             "job_id": job_id,
@@ -229,17 +232,17 @@ class VideoSynthesisService:
         return dict(rec)
 
     def _run_hq_worker(self, job_id: str, wav_path: Path, out_mp4: Path) -> None:
-        """轨 B 云端渲染：调用阿里云百炼 HappyWan（默认 480P，最长 45 秒），零本机显存占用、无需暂停轨 A。"""
+        """轨 B 云端渲染：调用阿里云百炼 Wan 3.0 双参考（720P，单次上限 25 秒防人脸漂移），零本机显存占用。"""
         t0 = time.time()
         with self._lock:
             self._hq_jobs[job_id]["status"] = "rendering"
             reply_text = str(self._hq_jobs[job_id].get("label", "")).strip()
 
         try:
-            cfg = json.loads((WORKSPACE_ROOT / ".runtime" / "dashscope_config.json").read_text(encoding="utf-8"))
+            cfg = json.loads((WORKSPACE_ROOT / ".runtime" / "dashscope_config.json").read_text(encoding="utf-8-sig"))
             api_key = str(cfg["api_key"]).strip()
-            hq_model = str(cfg.get("hq_video_model") or "happywan").strip()
-            hq_resolution = str(cfg.get("hq_video_resolution") or "480P").strip()
+            hq_model = str(cfg.get("hq_video_model") or "wan3.0-video").strip()
+            hq_resolution = str(cfg.get("hq_video_resolution") or "720P").strip()
             tp_base = str(cfg.get("token_plan_base_url") or "https://token-plan.cn-beijing.maas.aliyuncs.com").rstrip("/")
 
             ref_img = self.poster_image_path
@@ -248,7 +251,8 @@ class VideoSynthesisService:
             if not ref_img.is_file():
                 raise FileNotFoundError(f"未找到人物高清正面参考图: {ref_img}")
 
-            # 根据回复音频时长自动决定云端视频秒数（5~45秒），并截取 <=12s 音频作为 reference_audio
+            # 根据回复音频时长决定云端视频秒数：Wan 3.0 上限 25 秒（避免超长单镜头人脸漂移），并截取 <=15s 参考音频
+            max_dur = 25 if "wan3" in hq_model else 20
             dur_sec = 6
             ref_wav_bytes = wav_path.read_bytes()
             try:
@@ -256,8 +260,8 @@ class VideoSynthesisService:
                     sr = max(wf.getframerate(), 1)
                     n_frames = wf.getnframes()
                     raw_dur = n_frames / float(sr)
-                    dur_sec = max(5, min(45, int(round(raw_dur))))
-                    max_ref_frames = int(12 * sr)
+                    dur_sec = max(5, min(max_dur, int(round(raw_dur))))
+                    max_ref_frames = int(min(15, dur_sec) * sr)
                     if n_frames > max_ref_frames:
                         import io
                         buf = io.BytesIO()
@@ -270,24 +274,47 @@ class VideoSynthesisService:
             except Exception:
                 dur_sec = 6
 
-            img_b64 = base64.b64encode(ref_img.read_bytes()).decode("ascii")
-            img_uri = f"data:image/jpeg;base64,{img_b64}"
             wav_b64 = base64.b64encode(ref_wav_bytes).decode("ascii")
             wav_uri = f"data:audio/wav;base64,{wav_b64}"
 
-            prompt = (
-                f"参考图中的人物面对镜头自然亲切地说话，严格使用参考音频中的声音音色与语气说道："
-                f"“{reply_text[:120]}”"
-                f"固定机位，人物长相、发型、衣服和背景保持与参考图一致，嘴型与声音严格同步。"
-            )
+            # 按视频秒数控制台词字数（约每秒 4.2 字），避免口型与音频脱节导致人脸漂移
+            char_budget = max(20, int(dur_sec * 4.2))
+            spoken_excerpt = reply_text[:char_budget]
+
+            # 优先使用真实说话参考视频（reference_video），大幅提升动态口型与微表情神似度；无参考视频时回退参考图
+            use_ref_video = self.ref_video_path is not None and self.ref_video_path.is_file()
+            if use_ref_video:
+                vid_b64 = base64.b64encode(self.ref_video_path.read_bytes()).decode("ascii")
+                vid_uri = f"data:video/mp4;base64,{vid_b64}"
+                prompt = (
+                    f"严格保持参考视频中人物的真实相貌、五官比例、年龄感、皱纹、说话口型习惯、神态气质、穿着与室内背景完全不变，"
+                    f"固定机位中景正面拍摄，人物面对镜头沉稳自然地说话，仅有自然真实的眨眼、微点头和口型开合，"
+                    f"严禁五官变形、严禁夸张表情或变年轻，严格使用参考音频中的音色与语气说道："
+                    f"“{spoken_excerpt}”"
+                )
+                media_list = [
+                    {"type": "reference_video", "url": vid_uri},
+                    {"type": "reference_audio", "url": wav_uri},
+                ]
+            else:
+                img_b64 = base64.b64encode(ref_img.read_bytes()).decode("ascii")
+                img_uri = f"data:image/jpeg;base64,{img_b64}"
+                prompt = (
+                    f"严格保持参考图中人物的真实相貌、五官比例、年龄感、皱纹、发型、穿着与室内背景完全不变，"
+                    f"固定机位中景正面拍摄，人物面对镜头沉稳自然地说话，仅有轻微自然的眨眼、微点头和口型开合，"
+                    f"严禁五官变形、严禁夸张表情或变年轻，严格使用参考音频中的音色与语气说道："
+                    f"“{spoken_excerpt}”"
+                )
+                media_list = [
+                    {"type": "reference_image", "url": img_uri},
+                    {"type": "reference_audio", "url": wav_uri},
+                ]
+
             payload = {
                 "model": hq_model,
                 "input": {
                     "prompt": prompt,
-                    "media": [
-                        {"type": "reference_image", "url": img_uri},
-                        {"type": "reference_audio", "url": wav_uri},
-                    ],
+                    "media": media_list,
                 },
                 "parameters": {
                     "resolution": hq_resolution,
@@ -296,6 +323,7 @@ class VideoSynthesisService:
                 },
             }
 
+            direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             req = urllib.request.Request(
                 f"{tp_base}/api/v1/services/aigc/video-generation/video-synthesis",
                 data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -306,22 +334,22 @@ class VideoSynthesisService:
                 },
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with direct_opener.open(req, timeout=90) as resp:
                 sub = json.loads(resp.read().decode("utf-8"))
             task_id = (sub.get("output") or {}).get("task_id")
             if not task_id:
                 raise RuntimeError(f"{hq_model} 提交失败: {sub}")
 
-            # 轮询云端任务直到 SUCCEEDED
+            # 轮询云端任务直到 SUCCEEDED（reference_video 720P 渲染较慢，上限放宽至 720s）
             video_url = None
-            while time.time() - t0 < 420:
+            while time.time() - t0 < 720:
                 time.sleep(5)
                 preq = urllib.request.Request(
                     f"{tp_base}/api/v1/tasks/{task_id}",
                     headers={"Authorization": f"Bearer {api_key}"},
                     method="GET",
                 )
-                with urllib.request.urlopen(preq, timeout=30) as presp:
+                with direct_opener.open(preq, timeout=30) as presp:
                     pd = json.loads(presp.read().decode("utf-8"))
                 out = pd.get("output") or {}
                 st = out.get("task_status", "UNKNOWN")
@@ -334,7 +362,8 @@ class VideoSynthesisService:
             if not video_url:
                 raise RuntimeError(f"{hq_model} 云端渲染超时或未返回视频链接")
 
-            urllib.request.urlretrieve(video_url, str(out_mp4))
+            with direct_opener.open(video_url, timeout=120) as vresp:
+                out_mp4.write_bytes(vresp.read())
             with self._lock:
                 self._hq_jobs[job_id].update(
                     status="completed",

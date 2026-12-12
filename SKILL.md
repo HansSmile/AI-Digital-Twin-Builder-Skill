@@ -56,7 +56,7 @@ description: 通用 AI 数字分身采集、建模、训练与 Agent 制作全�
 
 ### 2. 双轨视频架构选型（`engine/video_service.py`）
 - **轨 A（实时视频轨）**：保留热插拔接口，当前默认循环播放从真实高清素材截取的人物本人自然呼吸/倾听原片（零显存占用、零换嘴违和感）；待未来云端低价实时模型或自有 4090 3DGS/Ditto 上线后一键替换；
-- **轨 B（精品视频轨，按需触发）**：默认接入 **阿里云百炼 `happywan` 全模态参考模式**（传入人物 9:16 高清人像 `reference_image` + 本句高拟真语音 `reference_audio`），默认 **480P**（性价比最优，支持在配置中切换 720P/1080P 或 `happywan-prime`）、单次最长 **45 秒**云端直出，全程零本机 GPU 负载（彻底避免 8GB 笔记本跑本地 Diffusion 触发满载重启）。
+- **轨 B（精品视频轨，按需触发）**：默认接入 **阿里云百炼 `wan3.0-video` 双参考模式（默认 `720P`）**，**优先使用人物真实说话视频切片（`reference_video`，放在 `media/video_refs/*ref_video*.mp4`）+ 本句高拟真语音（`reference_audio`）** 作为生成基准（大幅提升动态口型与微表情神似度；无参考视频切片时自动回退至正面高清人像 `reference_image`），单次上限 25 秒防人脸漂移，全程零本机 GPU 负载（彻底避免 8GB 笔记本跑本地 Diffusion 触发满载重启）。
 
 ---
 
@@ -76,6 +76,6 @@ description: 通用 AI 数字分身采集、建模、训练与 Agent 制作全�
 4. **步骤 4：四模式纯文本盲测 + 多身份自动切换与随聊纠偏**
    - 启动 `studio/workbench_server.py`，依次验证模式 1~4、多亲友称呼自动切换与随聊永久纠偏。
 5. **步骤 5：云端声纹复刻与精品视频绑定**
-   - 配置 `.runtime/llm_config.json`（DeepSeek）、`.runtime/minimax_config.json`（MiniMax 声纹）与 `.runtime/dashscope_config.json`（百炼 HappyWan 480P 双参考），归档首个年代快照。
+   - 配置 `.runtime/llm_config.json`（DeepSeek）、`.runtime/minimax_config.json`（MiniMax 声纹）与 `.runtime/dashscope_config.json`（百炼 Wan 3.0 720P，优先视频切片+原声双参考），归档首个年代快照。
 6. **步骤 6：开启长期进化闭环**
    - 借助工作台内置的**每月 1 号素材更新提醒**与**年代时间轴快照**，持续用新素材沉淀人物一生不同阶段的声音与形象。

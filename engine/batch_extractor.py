@@ -345,3 +345,99 @@ class BatchDraftExtractor:
                 (json.dumps(payload, ensure_ascii=False), promoted_id, _now_iso(), card_id),
             )
         return promoted_id
+
+    def update_approved_card(self, card_id: int, edited_payload: Dict[str, Any]) -> bool:
+        """在工作台直接编辑已入正式库卡片后，同步更新 extraction_draft_cards 与对应正式表。"""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM extraction_draft_cards WHERE card_id = ?", (card_id,)
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Card {card_id} not found")
+            cat = row["card_category"]
+            pid = row["promoted_record_id"]
+            p = edited_payload
+
+            if pid:
+                if cat == "self_facts":
+                    conn.execute(
+                        "UPDATE mem_self_facts SET title=?, event_summary=?, time_period=?, emotional_imprint=?, updated_at=? WHERE fact_id=?",
+                        (p.get("title", ""), p.get("event_summary", ""), p.get("time_period", ""), p.get("emotional_imprint", ""), _now_iso(), pid),
+                    )
+                elif cat == "related_person_facts":
+                    if p.get("is_self_participated") is True:
+                        conn.execute(
+                            "UPDATE mem_self_facts SET event_summary=?, updated_at=? WHERE fact_id=?",
+                            (p.get("fact_summary", ""), _now_iso(), pid),
+                        )
+                    else:
+                        conn.execute(
+                            "UPDATE mem_related_person_facts SET fact_summary=?, epistemic_source=? WHERE rel_fact_id=?",
+                            (p.get("fact_summary", ""), p.get("epistemic_source", ""), pid),
+                        )
+                elif cat == "spatiotemporal":
+                    conn.execute(
+                        "UPDATE mem_spatiotemporal SET era_or_year=?, event_or_environment=?, awareness_depth=?, personal_impression=? WHERE ctx_id=?",
+                        (p.get("era_or_year", ""), p.get("event_or_environment", ""), p.get("awareness_depth", "daily_life_felt"), p.get("personal_impression", ""), pid),
+                    )
+                elif cat == "personal_knowledge":
+                    conn.execute(
+                        "UPDATE mem_personal_knowledge SET category=?, topic_name=?, knowledge_content=?, proficiency_now=? WHERE know_id=?",
+                        (p.get("category", "life_skill"), p.get("topic_name", ""), p.get("knowledge_content", ""), p.get("proficiency_now", "roughly_remember"), pid),
+                    )
+                elif cat == "quirks_overrides":
+                    conn.execute(
+                        "UPDATE persona_quirks_overrides SET title=?, actual_quirk_detail=?, reaction_instruction=?, trigger_keywords_json=? WHERE quirk_id=?",
+                        (p.get("title", ""), p.get("actual_quirk_detail", ""), p.get("reaction_instruction", ""), json.dumps(p.get("trigger_keywords") or [], ensure_ascii=False), pid),
+                    )
+                elif cat == "behavioral_cases":
+                    conn.execute(
+                        "UPDATE persona_behavioral_cases SET scenario_category=?, trigger_situation=?, first_instinct=?, actual_words_example=?, decision_and_reason=? WHERE case_id=?",
+                        (p.get("scenario_category", ""), p.get("trigger_situation", ""), p.get("first_instinct", ""), p.get("actual_words_example", ""), p.get("decision_and_reason", ""), pid),
+                    )
+                elif cat == "utterance_examples":
+                    conn.execute(
+                        "UPDATE language_utterance_corpus SET utterance_text=?, emotion_tag=?, context_note=?, prosody_notes=? WHERE utt_id=?",
+                        (p.get("utterance_text", ""), p.get("emotion_tag", "calm"), p.get("context_note", ""), p.get("prosody_notes", ""), pid),
+                    )
+
+            conn.execute(
+                "UPDATE extraction_draft_cards SET card_payload_json=?, reviewed_at=? WHERE card_id=?",
+                (json.dumps(p, ensure_ascii=False), _now_iso(), card_id),
+            )
+        return True
+
+    def delete_approved_card(self, card_id: int) -> bool:
+        """在工作台停用/删除一条已入正式库的卡片（软删除 is_active=0 并标记为 rejected）。"""
+        table_pk = {
+            "self_facts": ("mem_self_facts", "fact_id"),
+            "related_person_facts": ("mem_related_person_facts", "rel_fact_id"),
+            "spatiotemporal": ("mem_spatiotemporal", "ctx_id"),
+            "personal_knowledge": ("mem_personal_knowledge", "know_id"),
+            "quirks_overrides": ("persona_quirks_overrides", "quirk_id"),
+            "behavioral_cases": ("persona_behavioral_cases", "case_id"),
+            "utterance_examples": ("language_utterance_corpus", "utt_id"),
+        }
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM extraction_draft_cards WHERE card_id = ?", (card_id,)
+            ).fetchone()
+            if not row:
+                raise ValueError(f"Card {card_id} not found")
+            cat = row["card_category"]
+            pid = row["promoted_record_id"]
+            if pid and cat in table_pk:
+                tbl, pk = table_pk[cat]
+                if cat == "related_person_facts":
+                    try:
+                        p = json.loads(row["card_payload_json"])
+                        if p.get("is_self_participated") is True:
+                            tbl, pk = "mem_self_facts", "fact_id"
+                    except Exception:
+                        pass
+                conn.execute(f"UPDATE {tbl} SET is_active = 0 WHERE {pk} = ?", (pid,))
+            conn.execute(
+                "UPDATE extraction_draft_cards SET review_status = 'rejected', reviewed_at = ? WHERE card_id = ?",
+                (_now_iso(), card_id),
+            )
+        return True

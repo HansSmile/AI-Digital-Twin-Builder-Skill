@@ -237,7 +237,7 @@
         <div class="preset-card">
           <div style="margin-bottom:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong style="font-size:14px;">📹 AI数字分身视频窗口（纯云端 HappyWan）</strong>
+              <strong style="font-size:14px;">📹 AI数字分身视频窗口（纯云端 Wan 3.0 720P）</strong>
               <span id="videoStateBadge" class="meta-tag" style="background:#d1fae5;color:#065f46;">纯云端零显存就绪</span>
             </div>
             <div style="position:relative; width:100%; aspect-ratio:9/16; max-height:380px; background:#0f172a; border-radius:10px; overflow:hidden; border:1px solid #cbd5e1;">
@@ -676,7 +676,7 @@
           ${plan.response_strategy ? `<span class="meta-tag">策略:${plan.response_strategy}</span>` : ''}
           ${quirks ? `<span class="meta-tag" style="background:#fef3c7;color:#92400e;">命中执念:${quirks}</span>` : ''}
           ${ign ? `<span class="meta-tag" style="background:#ede9fe;color:#5b21b6;">盲区嫁接:${ign}</span>` : ''}
-          <button class="ghost hq-video-btn" style="padding:2px 8px; font-size:12px;" disabled onclick="requestHqVideo(this)">🎬 生成云端视频 (HappyWan 480P)</button>
+          <button class="ghost hq-video-btn" style="padding:2px 8px; font-size:12px;" disabled onclick="requestHqVideo(this)">🎬 生成云端高清视频 (Wan 3.0 720P)</button>
           <button class="ghost" style="padding:2px 8px; font-size:12px;" onclick="toggleCorrectionBox(this)">✎ 纠偏/调教此句</button>
         </div>
         <div class="hq-video-slot" style="margin-top:8px;"></div>
@@ -744,8 +744,8 @@
       const wrap = btn.closest('.msg-wrap');
       const slot = wrap.querySelector('.hq-video-slot');
       btn.disabled = true;
-      btn.textContent = '🎬 云端 HappyWan 渲染中...';
-      slot.innerHTML = `<div style="font-size:12px; color:#2563eb; background:#eff6ff; padding:8px 10px; border-radius:6px;">正在调用阿里云百炼 HappyWan（人物高清参考照 + 原声克隆双参考，默认 480P，最长 45 秒），全程零本机显卡负载...</div>`;
+      btn.textContent = '🎬 云端 Wan 3.0 渲染中...';
+      slot.innerHTML = `<div style="font-size:12px; color:#2563eb; background:#eff6ff; padding:8px 10px; border-radius:6px;">正在调用阿里云百炼 Wan 3.0 双参考（人物高清参考照 + 原声克隆，720P 防漂移，最长 25 秒），全程零本机显卡负载...</div>`;
       try {
         const r = await fetch('/api/video_hq_submit', {
           method: 'POST',
@@ -766,7 +766,7 @@
               <div style="background:#0f172a; padding:8px; border-radius:8px; max-width:260px;">
                 <video src="${pd.video_url}" controls playsinline style="width:100%; border-radius:6px; display:block;"></video>
                 <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:#cbd5e1; gap:6px;">
-                  <span>HappyWan 双参考 (${pd.elapsed_sec}s)</span>
+                  <span>Wan 3.0 双参考 720P (${pd.elapsed_sec}s)</span>
                   <span>
                     <a href="javascript:void(0)" onclick="playInRightPanel('${pd.video_url}', '${(wrap.dataset.replyText || '').replace(/'/g, '')}')" style="color:#34d399; text-decoration:none; margin-right:8px;">▶ 大屏播放</a>
                     <a href="${pd.video_url}" download="${pd.video_filename}" style="color:#60a5fa; text-decoration:none;">⬇ 下载</a>
@@ -779,7 +779,7 @@
           if (pd.status === 'error') {
             throw new Error(pd.error || '渲染失败');
           }
-          btn.textContent = `🎬 云端 HappyWan 渲染中 (${pd.elapsed_sec}s)...`;
+          btn.textContent = `🎬 云端 Wan 3.0 渲染中 (${pd.elapsed_sec}s)...`;
         }
       } catch (err) {
         btn.disabled = false;
@@ -934,7 +934,7 @@
         if (vids.worker_state === 'cloud_only') {
           vidBadge.style.background = '#d1fae5';
           vidBadge.style.color = '#065f46';
-          vidBadge.textContent = vids.hq_available ? '纯云端 HappyWan 480P 就绪 (零显存)' : '纯云端待配置 Key';
+          vidBadge.textContent = vids.hq_available ? '纯云端 Wan 3.0 720P 就绪 (零显存)' : '纯云端待配置 Key';
         } else if (vids.worker_state === 'ready') {
           vidBadge.style.background = '#d1fae5';
           vidBadge.style.color = '#065f46';
@@ -997,8 +997,50 @@
             <button class="secondary" onclick="playSlice('${c.media_key}', ${c.start_sec}, ${Math.min(c.end_sec, c.start_sec + 25)}, '${c.media_key}')">▶ 听录像/通话原声 (${c.start_sec.toFixed(0)}s)</button>
           </div>
           <textarea id="payload-${c.card_id}">${JSON.stringify(c.payload, null, 2)}</textarea>
+          <div style="display:flex; gap:8px; margin-top:8px; justify-content:flex-end;">
+            ${st === 'pending_review'
+              ? `<button onclick="reviewCard(${c.card_id}, 'approve')">✅ 确认入库</button>
+                 <button class="secondary" onclick="reviewCard(${c.card_id}, 'reject')">❌ 剔除</button>`
+              : st === 'approved'
+              ? `<button onclick="reviewCard(${c.card_id}, 'update')">💾 保存修改</button>
+                 <button class="secondary" style="color:#dc2626;" onclick="reviewCard(${c.card_id}, 'delete')">🗑 停用删除</button>`
+              : `<button onclick="reviewCard(${c.card_id}, 'approve')">♻️ 重新入库</button>`
+            }
+          </div>
         </div>
       `).join('');
+    }
+
+    async function reviewCard(cardId, action) {
+      let payload = null;
+      if (action === 'approve' || action === 'update') {
+        try {
+          payload = JSON.parse(document.getElementById('payload-' + cardId).value);
+        } catch (e) {
+          alert('JSON 格式有误，请检查引号和逗号后再保存：' + e.message);
+          return;
+        }
+      }
+      if (action === 'delete' && !confirm('确定停用并移除卡片 #' + cardId + ' 吗？（分身将不再召回这条记忆）')) {
+        return;
+      }
+      const r = await fetch('/api/review_card', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({card_id: cardId, action, payload})
+      });
+      const d = await r.json();
+      if (!d.ok) {
+        alert('操作失败：' + (d.error || '未知错误'));
+        return;
+      }
+      if (action === 'update') {
+        alert('卡片 #' + cardId + ' 已保存并同步至正式库！');
+      } else {
+        const el = document.getElementById('card-' + cardId);
+        if (el) el.remove();
+        if (typeof loadStats === 'function') loadStats();
+      }
     }
 
     async function loadMediaList() {
@@ -1026,7 +1068,7 @@
           <div>
             <div style="font-size:12px; color:#475569;">
               <strong>[${s.start_sec.toFixed(1)}s - ${s.end_sec.toFixed(1)}s]</strong>
-              <strong>${(s.pred_speaker === 'mother' || s.pred_speaker === 'subject') ? '【人物本体】' : s.pred_speaker === 'son_interviewer' ? '【对话人】' : '【待定】'}</strong>
+              <strong>${(s.pred_speaker === 'mother' || s.pred_speaker === 'father' || s.pred_speaker === 'subject') ? '【人物本体】' : s.pred_speaker === 'son_interviewer' ? '【对话人】' : '【待定】'}</strong>
               (本体声纹分: ${s.mother_sim.toFixed(2)})
             </div>
             <div style="margin-top:4px; font-size:14px;">${s.cleaned_text || s.raw_asr_text}</div>

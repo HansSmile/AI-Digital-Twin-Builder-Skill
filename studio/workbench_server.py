@@ -659,6 +659,12 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
             if action == "approve":
                 pid = extractor.approve_draft_card(card_id, edited_payload=edited_payload)
                 self._send_json({"ok": True, "promoted_id": pid})
+            elif action == "update":
+                extractor.update_approved_card(card_id, edited_payload=edited_payload or {})
+                self._send_json({"ok": True})
+            elif action == "delete":
+                extractor.delete_approved_card(card_id)
+                self._send_json({"ok": True})
             else:
                 with extractor._connect() as conn:
                     conn.execute(
@@ -687,9 +693,21 @@ class WorkbenchHandler(BaseHTTPRequestHandler):
         self._send_json({"error": "Unknown endpoint"}, status=404)
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8788, warmup_voice: bool = True) -> None:
+def run_server(host: str = "127.0.0.1", port: Optional[int] = None, warmup_voice: bool = True) -> None:
+    if port is None:
+        port = int(os.environ.get("TWIN_PORT", "8788"))
     db = _resolve_db_path(AGENT_DIR)
     WorkbenchHandler.db_path = db
+    # 启动时加载当前激活的年代快照，自动绑定本分身专属 voice_id 与视频底板/参考照
+    get_era_manager(db)
+    manifest_path = AGENT_DIR / "agent_manifest.json"
+    if manifest_path.is_file():
+        try:
+            raw_dir = AgentManifest.load(manifest_path).raw_source_dir
+            if raw_dir and Path(raw_dir).is_dir():
+                ALLOWED_AUDIO_ROOTS.append(Path(raw_dir).resolve())
+        except Exception:
+            pass
     if warmup_voice:
         get_voice_service().start_warmup_async()
         get_video_service().start_warmup_async()

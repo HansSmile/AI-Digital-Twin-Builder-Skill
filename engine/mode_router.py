@@ -68,30 +68,51 @@ def detect_interlocutor_from_text(
     if not txt:
         return current_id
 
-    # 1. 动态匹配数据库 mem_relations 中已登记的亲友姓名与关系
+    # 1. 动态匹配数据库 mem_relations 中已登记的可对话亲友姓名（跳过泛称如“爷爷/奶奶/父亲/母亲”）
+    _GENERIC_TITLES = {"爷爷", "奶奶", "姥爷", "姥姥", "爸爸", "妈妈", "父亲", "母亲", "儿子", "老伴", "陌生访客"}
     if relations:
         for rel in relations:
+            if not rel.get("is_interlocutor", 0):
+                continue
             pid = str(rel.get("person_id", "")).strip()
             name = str(rel.get("name", "")).strip()
-            if not pid or not name or len(name) < 2:
+            if not pid or not name or len(name) < 2 or name in _GENERIC_TITLES:
                 continue
-            if f"我是{name}" in txt or (name in txt and any(k in txt for k in ("奶奶", "爷爷", "妈", "爸", "姐", "哥", "姨", "叔"))):
-                return pid
+            for token in [t.strip() for t in name.replace("、", "/").split("/") if len(t.strip()) >= 2]:
+                if token in _GENERIC_TITLES:
+                    continue
+                if f"我是{token}" in txt or (token in txt and any(k in txt for k in ("奶奶", "爷爷", "妈", "爸", "姐", "哥", "姨", "叔"))):
+                    return pid
 
-    # 2. 通用中文亲属与社交称呼匹配
+    # 2. 通用中文亲属与社交称呼匹配（兼容父母双性别人设）
     if any(k in txt for k in ("老妹", "妹妹", "咱姐俩")):
         return "second_sister"
-    if any(k in txt for k in ("老伴", "孩儿他妈", "孩子他妈", "媳妇儿", "我是你老伴")):
+    if any(k in txt for k in ("老哥", "老弟", "咱哥俩", "大哥", "二哥")):
+        return "sibling"
+    if any(k in txt for k in ("老伴", "孩儿他妈", "孩子他妈", "媳妇儿", "我是你老伴", "孩儿他爸", "孩子他爸", "老头子")):
+        # 优先匹配数据库里已建档的配偶 person_id（husband / wife / spouse）
+        if relations:
+            for rel in relations:
+                pid = str(rel.get("person_id", "")).strip()
+                if pid in ("wife", "husband", "spouse"):
+                    return pid
         return "husband"
-    if "奶奶" in txt:
+    if any(k in txt for k in ("奶奶", "爷爷", "姥爷", "姥姥")):
         return "grandchild"
-    if any(k in txt for k in ("婆婆", "我是儿媳", "儿媳妇", "妈，我是你儿媳")):
+    if any(k in txt for k in ("婆婆", "公公", "我是儿媳", "儿媳妇", "妈，我是你儿媳", "爸，我是你儿媳")):
         return "daughter_in_law"
-    if any(k in txt for k in ("师兄", "居士", "同修", "老姐")):
+    if any(k in txt for k in ("师兄", "居士", "同修", "老姐", "老伙计", "老哥们")):
         return "friend"
-    if any(k in txt for k in ("阿姨", "大姨", "大妈", "大娘", "请问您", "您好，", "你好，阿姨")):
+    if any(k in txt for k in ("阿姨", "大姨", "大妈", "大娘", "叔叔", "大叔", "大爷", "老爷子", "请问您", "您好，", "你好，阿姨", "你好，叔叔")):
         return "stranger"
-    if any(txt.startswith(p) for p in ("妈", "老妈", "娘", "亲妈")) or "妈，" in txt or "妈 " in txt:
+    if any(txt.startswith(p) for p in ("妈", "老妈", "娘", "亲妈", "爸", "老爸", "爸爸", "爹", "老杨")) or any(
+        k in txt for k in ("妈，", "妈 ", "爸，", "爸 ", "老爸，", "老爸 ")
+    ):
+        if relations:
+            for rel in relations:
+                pid = str(rel.get("person_id", "")).strip()
+                if pid in ("son", "primary_family"):
+                    return pid
         return "son"
 
     return current_id
@@ -170,7 +191,7 @@ class DigitalTwinAgentEngine:
             f"- 执行要点：{turn_plan.notes_for_generator}",
             f"- 【多身份称呼与社交边界硬约束】：当前和你说话的人身份是「{turn_plan.interlocutor_relation}」"
             + (f"（称呼对方：{turn_plan.preferred_address}）" if turn_plan.preferred_address else "")
-            + "。若对方不是你的儿子，严禁把对方叫成“儿子”或错用母子口吻；请严格依据你的社会关系记忆与亲疏边界调整称呼、热络程度与谈话深浅。",
+            + "。若对方不是你的子女，严禁把对方叫成“儿子/闺女”或错用亲子口吻；请严格依据你的社会关系记忆与亲疏边界调整称呼、热络程度与谈话深浅。",
         ]
         sections.append("\n".join(dm_lines))
 
