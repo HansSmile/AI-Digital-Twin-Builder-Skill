@@ -1,4 +1,4 @@
-"""全局路径与云端大模型 API 配置加载模块（默认适配 DeepSeek）。"""
+"""全局路径与三大 AI 模型（LLM / 语音 TTS / 视频 Video）可自选提供商配置加载模块。"""
 
 from __future__ import annotations
 
@@ -103,7 +103,8 @@ def load_llm_config(config_path: Optional[Path] = None) -> LLMConfig:
     2. .runtime/llm_config.json 本地私有文件
     """
     RUNTIME_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    target = config_path or (RUNTIME_CONFIG_DIR / "llm_config.json")
+    env_cfg = os.environ.get("TWIN_LLM_CONFIG", "").strip()
+    target = config_path or (Path(env_cfg) if env_cfg and Path(env_cfg).is_file() else (RUNTIME_CONFIG_DIR / "llm_config.json"))
 
     file_data: Dict[str, Any] = {}
     if target.exists():
@@ -122,8 +123,10 @@ def load_llm_config(config_path: Optional[Path] = None) -> LLMConfig:
         "reasoner_model", "deepseek-reasoner"
     )
 
+    provider = os.environ.get("TWIN_LLM_PROVIDER") or file_data.get("provider", "deepseek")
+
     return LLMConfig(
-        provider=file_data.get("provider", "deepseek"),
+        provider=provider,
         base_url=base_url.rstrip("/"),
         model=model,
         reasoner_model=reasoner_model,
@@ -132,6 +135,52 @@ def load_llm_config(config_path: Optional[Path] = None) -> LLMConfig:
         max_tokens=int(file_data.get("max_tokens", 1024)),
         timeout_seconds=float(file_data.get("timeout_seconds", 60.0)),
     )
+
+
+def load_voice_provider_config() -> Dict[str, Any]:
+    """
+    加载用户自选的语音克隆/多情绪 TTS 提供商配置：
+    1. 优先读取 .runtime/voice_config.json（由 scripts/configure_providers.py 生成）
+    2. 兼容回退 .runtime/minimax_config.json 或 .runtime/dashscope_config.json
+    """
+    voice_cfg = RUNTIME_CONFIG_DIR / "voice_config.json"
+    if voice_cfg.is_file():
+        try:
+            return json.loads(voice_cfg.read_text(encoding="utf-8-sig"))
+        except Exception:
+            pass
+    mm_cfg = RUNTIME_CONFIG_DIR / "minimax_config.json"
+    if mm_cfg.is_file():
+        try:
+            data = json.loads(mm_cfg.read_text(encoding="utf-8-sig"))
+            data.setdefault("provider", "minimax")
+            return data
+        except Exception:
+            pass
+    return {}
+
+
+def load_video_provider_config() -> Dict[str, Any]:
+    """
+    加载用户自选的轨 B 精品视频生成提供商配置：
+    1. 优先读取 .runtime/video_config.json（由 scripts/configure_providers.py 生成）
+    2. 兼容回退 .runtime/dashscope_config.json
+    """
+    video_cfg = RUNTIME_CONFIG_DIR / "video_config.json"
+    if video_cfg.is_file():
+        try:
+            return json.loads(video_cfg.read_text(encoding="utf-8-sig"))
+        except Exception:
+            pass
+    ds_cfg = RUNTIME_CONFIG_DIR / "dashscope_config.json"
+    if ds_cfg.is_file():
+        try:
+            data = json.loads(ds_cfg.read_text(encoding="utf-8-sig"))
+            data.setdefault("provider", "dashscope")
+            return data
+        except Exception:
+            pass
+    return {}
 
 
 def ensure_llm_config_template() -> Path:

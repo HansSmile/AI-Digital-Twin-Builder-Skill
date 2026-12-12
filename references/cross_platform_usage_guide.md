@@ -15,34 +15,41 @@
 
 ---
 
-## 2. 纯云端最小配置清单（零本地显卡也可运行）
+## 2. 三大模型提供商与模型自选配置（零本地显卡也可运行）
 
-在工作区 `.runtime/` 下配置 3 个轻量 JSON（均已被 `.gitignore` 隔离，绝不入库泄露）：
+推荐直接运行交互式配置向导，按提示为三大能力**自行选择或输入**模型提供商、模型名称与 API Key（配置文件均保存在 `.runtime/` 私有目录，绝不入库泄露）：
+```bash
+python scripts/configure_providers.py
+```
 
-1. **`.runtime/llm_config.json`**（大脑与记忆提炼 — DeepSeek）：
+向导会自动生成以下 3 份配置文件（同时兼容旧版 `minimax_config.json` / `dashscope_config.json`）：
+
+1. **`.runtime/llm_config.json`**（对话与记忆提取大模型 — 支持任意 OpenAI 兼容厂商与模型）：
    ```json
    {
-     "api_key": "sk-你的DeepSeek密钥",
-     "base_url": "https://api.deepseek.com",
-     "model": "deepseek-chat"
+     "provider": "deepseek / dashscope / volcengine / openai / 自定义",
+     "api_key": "你的大模型 API Key",
+     "base_url": "对应厂商的 OpenAI 兼容 Base URL",
+     "model": "你选择的模型名称（如 deepseek-chat / deepseek-flash / qwen-plus 等）"
    }
    ```
-2. **`.runtime/minimax_config.json`**（高拟真云端声纹 — MiniMax `speech-2.8-hd`）：
+2. **`.runtime/voice_config.json`**（声音克隆与多情绪语音合成 — 支持 MiniMax / 阿里云百炼 CosyVoice v3.5 / 本地 GPU / 自定义）：
    ```json
    {
-     "api_key": "你的MiniMax密钥",
-     "base_url": "https://api.minimaxi.com",
-     "model": "speech-2.8-hd",
-     "voice_id": "复刻生成的voice_id",
-     "provider": "minimax"
+     "provider": "minimax / dashscope_cosyvoice / local_cosyvoice / 自定义",
+     "api_key": "你的语音厂商 API Key（本地模式可留空）",
+     "base_url": "对应语音服务 Base URL",
+     "model": "你选择的语音模型（如 speech-2.8-hd / cosyvoice-v3.5-plus）",
+     "voice_id": "复刻生成的专属 voice_id"
    }
    ```
-3. **`.runtime/dashscope_config.json`**（按需云端 720P 精品视频 — 阿里云百炼 `wan3.0-video`，优先视频切片 `reference_video` + 原声双参考）：
+3. **`.runtime/video_config.json`**（按需云端精品视频 — 支持阿里云百炼 / 暂不启用 `none` / 自定义）：
    ```json
    {
-     "api_key": "sk-sp-你的百炼TokenPlan密钥",
-     "token_plan_base_url": "https://token-plan.cn-beijing.maas.aliyuncs.com",
-     "hq_video_model": "wan3.0-video",
+     "provider": "dashscope / none / 自定义",
+     "api_key": "你的视频厂商 API Key",
+     "token_plan_base_url": "对应视频服务 Base URL（如 https://token-plan.cn-beijing.maas.aliyuncs.com）",
+     "hq_video_model": "你选择的视频模型（如 wan3.0-video / happywan）",
      "hq_video_resolution": "720P"
    }
    ```

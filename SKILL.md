@@ -75,7 +75,11 @@ description: 通用 AI 数字分身采集、建模、训练与 Agent 制作全�
    - 用 `engine/batch_extractor.py` 批量提取六维记忆与原话切片，并按 `templates/scene_and_quirk_card.template.md` 引导家属补充 5~10 条“反逻辑执念卡”与家庭社会关系图谱。
 4. **步骤 4：四模式纯文本盲测 + 多身份自动切换与随聊纠偏**
    - 启动 `studio/workbench_server.py`，依次验证模式 1~4、多亲友称呼自动切换与随聊永久纠偏。
-5. **步骤 5：云端声纹复刻与精品视频绑定**
-   - 配置 `.runtime/llm_config.json`（DeepSeek）、`.runtime/minimax_config.json`（MiniMax 声纹）与 `.runtime/dashscope_config.json`（百炼 Wan 3.0 720P，优先视频切片+原声双参考），归档首个年代快照。
+5. **步骤 5：由用户自选三大模型提供商与模型（严禁 AI 替用户写死厂商）**
+   - 在配置 API 前，AI 助手**必须先询问用户**或引导运行 `python scripts/configure_providers.py`，让用户分别为以下 3 项能力**自主选择或自定义输入**模型提供商、模型名称与 API Key（以下仅作实战参考，用户可自由指定任意厂商与模型）：
+     1. **对话与记忆提取大模型 (LLM)**（写入 `.runtime/llm_config.json`）：如 DeepSeek（`deepseek-chat` / `deepseek-flash`）、阿里云百炼（`qwen-plus` / `qwen-max`）、火山引擎豆包、OpenAI 或任意自定义 OpenAI 兼容提供商与模型；
+     2. **声音克隆与多情绪语音合成 (TTS)**（写入 `.runtime/voice_config.json`，兼容 `minimax_config.json`）：如 MiniMax（`speech-2.8-hd`）、阿里云百炼 CosyVoice（`cosyvoice-v3.5-plus` / `cosyvoice-v3.5-flash`）、本地开源 GPU（`CosyVoice3` / `GPT-SoVITS`）或自定义语音提供商；
+     3. **轨 B 精品视频生成 (Video)**（写入 `.runtime/video_config.json`，兼容 `dashscope_config.json`）：如阿里云百炼（`wan3.0-video` 默认 720P / `happywan`）、暂不启用云端视频（仅用轨 A 真实视频底板），或自定义云端视频提供商与模型；
+   - 完成声纹复刻与视频基准切片（`*ref_video*.mp4`）绑定后，归档首个年代快照。
 6. **步骤 6：开启长期进化闭环**
    - 借助工作台内置的**每月 1 号素材更新提醒**与**年代时间轴快照**，持续用新素材沉淀人物一生不同阶段的声音与形象。

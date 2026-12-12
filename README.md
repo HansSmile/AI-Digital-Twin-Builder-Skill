@@ -59,7 +59,8 @@ AI数字分身制作skill/
 │   ├── workbench_server.py                   # 轻量 HTTP 服务端（支持 TWIN_AGENT_DIR 切换实例）
 │   └── workbench.html                        # 四模式对话、语音视频、纠偏与年代管理前端
 ├── scripts/
-│   └── create_new_twin.py                    # 一键初始化任意新人物数字分身脚手架
+│   ├── create_new_twin.py                    # 一键初始化任意新人物数字分身脚手架
+│   └── configure_providers.py                # 交互式三大 AI 模型提供商与模型自选配置向导
 ├── references/
 │   ├── collection_guide_mvp.md               # 人物本体素材采集指南（MVP 最小可用版）
 │   ├── collection_guide_pro.md               # 人物本体素材采集指南（Pro 全面升级版）
@@ -73,13 +74,16 @@ AI数字分身制作skill/
 
 ## 快速开始
 
-### 1. 环境准备
+### 1. 环境准备与三模型提供商自选配置
 
 - Python 3.10+
-- 推荐按需准备云端 API 配置（存放于工作区上层的 `.runtime/` 目录，**切勿提交到公开仓库**）：
-  - `.runtime/llm_config.json`（DeepSeek 或任意 OpenAI 兼容接口）
-  - `.runtime/minimax_config.json`（可选，MiniMax 语音克隆与合成）
-  - `.runtime/dashscope_config.json`（可选，阿里云百炼 `wan3.0-video` 720P 精品视频生成，优先视频切片参考）
+- 运行交互式配置向导，**自行选择或输入**以下 3 项能力的模型提供商、模型名称与 API Key（配置保存在本地私有 `.runtime/` 目录，**切勿提交到公开仓库**）：
+  ```bash
+  python scripts/configure_providers.py
+  ```
+  - **大模型（LLM）** -> `.runtime/llm_config.json`：支持任意 OpenAI 兼容厂商与模型（如 DeepSeek `deepseek-chat` / `deepseek-flash`、阿里云百炼、豆包、OpenAI 或自定义）；
+  - **声音克隆/多情绪语音（TTS）** -> `.runtime/voice_config.json`：支持 MiniMax（`speech-2.8-hd`）、阿里云百炼（`cosyvoice-v3.5-plus`）、本地 GPU（`CosyVoice3` / `GPT-SoVITS`）或自定义；
+  - **轨 B 精品视频（Video）** -> `.runtime/video_config.json`：支持阿里云百炼（`wan3.0-video` 720P / `happywan`）、仅使用轨 A 本地底板，或自定义。
 
 ### 2. 一键初始化新人物数字分身
 

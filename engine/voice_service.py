@@ -116,8 +116,16 @@ class VoiceSynthesisService:
         self._asr_model = None
         self._asr_lock = threading.Lock()
         self._minimax_cfg: Dict[str, Any] = self._load_minimax_config()
+        self._dashscope_tts_cfg: Dict[str, Any] = self._load_dashscope_tts_config()
         self.active_provider: str = self._resolve_default_provider()
-        if self.active_provider == "minimax":
+        if self.active_provider == "dashscope_cosyvoice":
+            self._worker_state = "ready"
+            self._worker_info = {
+                "provider": "dashscope_cosyvoice",
+                "model": self._dashscope_tts_cfg.get("model", "cosyvoice-v3.5-plus"),
+                "voice_id": self._dashscope_tts_cfg.get("voice_id", ""),
+            }
+        elif self.active_provider == "minimax":
             self._worker_state = "ready"
             self._worker_info = {
                 "provider": "minimax",
@@ -126,11 +134,53 @@ class VoiceSynthesisService:
             }
         atexit.register(self.shutdown)
 
+    def _load_voice_config_file(self) -> Dict[str, Any]:
+        vc_path = WORKSPACE_ROOT / ".runtime" / "voice_config.json"
+        if not vc_path.is_file():
+            return {}
+        try:
+            return json.loads(vc_path.read_text(encoding="utf-8-sig"))
+        except Exception:
+            return {}
+
+    def _load_dashscope_tts_config(self) -> Dict[str, Any]:
+        vc = self._load_voice_config_file()
+        if vc.get("provider") in ("dashscope", "dashscope_cosyvoice"):
+            key = str(vc.get("api_key") or "").strip()
+            if key and not key.startswith("YOUR_"):
+                return {
+                    "api_key": key,
+                    "model": os.environ.get("TWIN_TTS_MODEL", "").strip() or str(vc.get("model") or "cosyvoice-v3.5-plus"),
+                    "base_url": str(vc.get("base_url") or "https://dashscope.aliyuncs.com").rstrip("/"),
+                    "voice_id": os.environ.get("TWIN_TTS_VOICE_ID", "").strip() or str(vc.get("voice_id") or ""),
+                }
+        ds_path = WORKSPACE_ROOT / ".runtime" / "dashscope_config.json"
+        if not ds_path.is_file():
+            return {}
+        try:
+            data = json.loads(ds_path.read_text(encoding="utf-8-sig"))
+            key = str(data.get("standard_api_key") or data.get("api_key") or "").strip()
+            if key and not key.startswith("YOUR_"):
+                return {
+                    "api_key": key,
+                    "model": os.environ.get("TWIN_TTS_MODEL", "").strip() or str(data.get("tts_model") or "cosyvoice-v3.5-plus"),
+                    "base_url": str(data.get("base_url") or "https://dashscope.aliyuncs.com").rstrip("/"),
+                    "voice_id": os.environ.get("TWIN_TTS_VOICE_ID", "").strip() or str(data.get("tts_voice_id") or ""),
+                }
+        except Exception:
+            pass
+        return {}
+
     def _load_minimax_config(self) -> Dict[str, Any]:
+        vc = self._load_voice_config_file()
+        if vc.get("provider") == "minimax":
+            key = str(vc.get("api_key", "")).strip()
+            if key and not key.startswith("YOUR_"):
+                return vc
         if not self.minimax_cfg_path.is_file():
             return {}
         try:
-            data = json.loads(self.minimax_cfg_path.read_text(encoding="utf-8"))
+            data = json.loads(self.minimax_cfg_path.read_text(encoding="utf-8-sig"))
             key = str(data.get("api_key", "")).strip()
             if key and not key.startswith("YOUR_"):
                 return data
@@ -139,9 +189,29 @@ class VoiceSynthesisService:
         return {}
 
     def _resolve_default_provider(self) -> str:
+        env_prov = os.environ.get("TWIN_VOICE_PROVIDER", "").strip()
+        if env_prov == "dashscope_cosyvoice" and self._dashscope_tts_cfg.get("api_key"):
+            return "dashscope_cosyvoice"
+        if env_prov == "minimax" and self._minimax_cfg.get("api_key"):
+            return "minimax"
+        if env_prov == "local_cosyvoice":
+            return "local_cosyvoice"
+        vc = self._load_voice_config_file()
+        vc_prov = str(vc.get("provider") or "").strip()
+        if vc_prov in ("dashscope", "dashscope_cosyvoice") and self._dashscope_tts_cfg.get("api_key"):
+            return "dashscope_cosyvoice"
+        if vc_prov == "minimax" and self._minimax_cfg.get("api_key"):
+            return "minimax"
+        if vc_prov in ("local", "local_cosyvoice"):
+            return "local_cosyvoice"
         if self._minimax_cfg and self._minimax_cfg.get("provider", "minimax") == "minimax":
             return "minimax"
+        if self._dashscope_tts_cfg.get("api_key"):
+            return "dashscope_cosyvoice"
         return "local_cosyvoice"
+
+    def is_dashscope_tts_ready(self) -> bool:
+        return bool(self._dashscope_tts_cfg.get("api_key"))
 
     def is_minimax_ready(self) -> bool:
         return bool(self._minimax_cfg.get("api_key"))
@@ -153,9 +223,12 @@ class VoiceSynthesisService:
             return
         with self._lock:
             self._minimax_cfg["voice_id"] = vid
+            self._dashscope_tts_cfg["voice_id"] = vid
             self._worker_info["voice_id"] = vid
 
     def is_environment_available(self) -> bool:
+        if self.active_provider == "dashscope_cosyvoice" and self.is_dashscope_tts_ready():
+            return True
         if self.active_provider == "minimax" and self.is_minimax_ready():
             return True
         cosy_dir = SHARED_MODELS_ROOT / "CosyVoice3"
@@ -168,8 +241,11 @@ class VoiceSynthesisService:
         )
 
     def start_warmup_async(self) -> None:
-        """后台异步启动并预热声纹引擎（MiniMax 云端模式零冷启动、不占显存）。"""
+        """后台异步启动并预热声纹引擎（云端模式零冷启动、不占显存）。"""
         with self._lock:
+            if self.active_provider == "dashscope_cosyvoice" and self.is_dashscope_tts_ready():
+                self._worker_state = "ready"
+                return
             if self.active_provider == "minimax" and self.is_minimax_ready():
                 self._worker_state = "ready"
                 return
@@ -259,6 +335,14 @@ class VoiceSynthesisService:
 
     def status(self) -> Dict[str, Any]:
         with self._lock:
+            if self.active_provider == "dashscope_cosyvoice" and self.is_dashscope_tts_ready():
+                return {
+                    "available": True,
+                    "provider": "dashscope_cosyvoice",
+                    "worker_state": "ready",
+                    "worker_alive": True,
+                    **self._worker_info,
+                }
             if self.active_provider == "minimax" and self.is_minimax_ready():
                 return {
                     "available": True,
@@ -277,6 +361,80 @@ class VoiceSynthesisService:
                 "worker_alive": alive,
                 **self._worker_info,
             }
+
+    def _run_dashscope_cosyvoice_job(self, job_id: str, clauses: List[str], emotion_tag: str, speed: Optional[float]) -> None:
+        from .dashscope_cosyvoice import DashScopeCosyVoiceClient
+
+        t_job = time.time()
+        cfg = self._dashscope_tts_cfg
+        client = DashScopeCosyVoiceClient(
+            api_key=str(cfg["api_key"]).strip(),
+            model=str(cfg.get("model", "cosyvoice-v3.5-plus")),
+            base_url=str(cfg.get("base_url", "https://dashscope.aliyuncs.com")),
+        )
+        voice_id = str(cfg.get("voice_id", "")).strip()
+        preset = dict(MINIMAX_EMOTION_PRESETS.get(emotion_tag, MINIMAX_EMOTION_PRESETS["calm"]))
+        rate = float(speed) if speed is not None else float(preset.get("speed", 0.96))
+        vol = int(round(55 * float(preset.get("vol", 1.0))))
+
+        pcm_parts: List[bytes] = []
+        sample_rate = 24000
+        first_latency: Optional[float] = None
+        total_dur = 0.0
+
+        try:
+            for idx, clause in enumerate(clauses):
+                t_c = time.time()
+                wav_name = f"{job_id}_chunk_{idx:02d}.wav"
+                wav_path = self.tts_out_dir / wav_name
+                client.synthesize_wav(clause, voice_id, wav_path, rate=rate, volume=vol, sample_rate=24000)
+
+                with wave.open(str(wav_path), "rb") as wf:
+                    sample_rate = wf.getframerate()
+                    frames = wf.readframes(wf.getnframes())
+                    dur = wf.getnframes() / float(sample_rate)
+                    pcm_parts.append(frames)
+                total_dur += dur
+                gen_sec = round(time.time() - t_c, 2)
+                if first_latency is None:
+                    first_latency = round(time.time() - t_job, 2)
+                chunk_meta = {
+                    "chunk_idx": idx,
+                    "text": clause,
+                    "wav_filename": wav_name,
+                    "wav_url": f"/api/tts_wav?file={wav_name}",
+                    "duration_sec": round(dur, 2),
+                    "gen_sec": gen_sec,
+                    "video_url": None,
+                }
+                with self._lock:
+                    if job_id in self._jobs:
+                        self._jobs[job_id]["ready_chunks"].append(chunk_meta)
+                        if self._jobs[job_id]["first_audio_latency_sec"] is None:
+                            self._jobs[job_id]["first_audio_latency_sec"] = first_latency
+
+            full_name = f"{job_id}_full.wav"
+            full_path = self.tts_out_dir / full_name
+            with wave.open(str(full_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(sample_rate)
+                wf.writeframes(b"".join(pcm_parts))
+
+            with self._lock:
+                if job_id in self._jobs:
+                    self._jobs[job_id].update(
+                        status="completed",
+                        full_wav_filename=full_name,
+                        full_wav_url=f"/api/tts_wav?file={full_name}",
+                        total_duration_sec=round(total_dur, 2),
+                        total_gen_sec=round(time.time() - t_job, 2),
+                        first_audio_latency_sec=first_latency,
+                    )
+        except Exception as exc:
+            with self._lock:
+                if job_id in self._jobs:
+                    self._jobs[job_id].update(status="error", error=f"CosyVoice v3.5 合成失败: {exc}")
 
     def _run_minimax_job(self, job_id: str, clauses: List[str], emotion_tag: str, speed: Optional[float]) -> None:
         t_job = time.time()
@@ -311,7 +469,8 @@ class VoiceSynthesisService:
                     headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
                     method="POST",
                 )
-                with urllib.request.urlopen(req, timeout=60) as resp:
+                direct_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with direct_opener.open(req, timeout=60) as resp:
                     res = json.loads(resp.read().decode("utf-8"))
                 audio_hex = (res.get("data") or {}).get("audio")
                 if not audio_hex:
@@ -407,6 +566,14 @@ class VoiceSynthesisService:
             self._jobs[job_id] = job_record
             while len(self._jobs) > 80:
                 self._jobs.popitem(last=False)
+
+            if self.active_provider == "dashscope_cosyvoice" and self.is_dashscope_tts_ready():
+                threading.Thread(
+                    target=self._run_dashscope_cosyvoice_job,
+                    args=(job_id, clauses, emotion_tag, speed),
+                    daemon=True,
+                ).start()
+                return dict(job_record)
 
             if self.active_provider == "minimax" and self.is_minimax_ready():
                 threading.Thread(

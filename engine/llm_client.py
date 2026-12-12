@@ -74,6 +74,9 @@ class DeepSeekClient:
             )
             if json_mode:
                 payload["response_format"] = {"type": "json_object"}
+            # 百炼 deepseek-v4.1-flash 等混合思考模型关闭思考过程以降低对话首字延迟
+            if "deepseek-v4" in model_name or "dashscope.aliyuncs.com" in self.config.base_url:
+                payload["enable_thinking"] = False
 
         req = urllib.request.Request(
             self._endpoint(),

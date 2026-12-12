@@ -74,18 +74,23 @@ class VideoSynthesisService:
             and (SHARED_MODELS_ROOT / "video_common" / "video_backbones" / "musetalk" / "musetalkV15" / "unet.pth").is_file()
         )
 
+    def _load_hq_config(self) -> Dict[str, Any]:
+        for fname in ("video_config.json", "dashscope_config.json"):
+            cfg_path = WORKSPACE_ROOT / ".runtime" / fname
+            if cfg_path.is_file():
+                try:
+                    return json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+                except Exception:
+                    pass
+        return {}
+
     def is_hq_available(self) -> bool:
-        # 优先使用阿里云百炼 Token Plan 云端 Wan 3.0 Video（默认 720P，优先视频切片+原声双参考，零本机显存消耗）
-        cfg_path = WORKSPACE_ROOT / ".runtime" / "dashscope_config.json"
-        if cfg_path.is_file():
-            try:
-                cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
-                key = str(cfg.get("api_key", "")).strip()
-                if key and not key.startswith("YOUR_"):
-                    return True
-            except Exception:
-                pass
-        return False
+        # 读取用户自选的轨 B 云端视频配置（优先 video_config.json，兼容 dashscope_config.json）
+        cfg = self._load_hq_config()
+        if str(cfg.get("provider") or "").strip().lower() == "none":
+            return False
+        key = str(cfg.get("api_key", "")).strip()
+        return bool(key and not key.startswith("YOUR_"))
 
     def start_warmup_async(self) -> None:
         with self._lock:
@@ -239,11 +244,20 @@ class VideoSynthesisService:
             reply_text = str(self._hq_jobs[job_id].get("label", "")).strip()
 
         try:
-            cfg = json.loads((WORKSPACE_ROOT / ".runtime" / "dashscope_config.json").read_text(encoding="utf-8-sig"))
-            api_key = str(cfg["api_key"]).strip()
-            hq_model = str(cfg.get("hq_video_model") or "wan3.0-video").strip()
-            hq_resolution = str(cfg.get("hq_video_resolution") or "720P").strip()
-            tp_base = str(cfg.get("token_plan_base_url") or "https://token-plan.cn-beijing.maas.aliyuncs.com").rstrip("/")
+            cfg = self._load_hq_config()
+            if not cfg:
+                raise FileNotFoundError("未找到视频模型配置（.runtime/video_config.json 或 .runtime/dashscope_config.json）")
+            if str(cfg.get("provider") or "").strip().lower() == "none":
+                raise RuntimeError("当前配置已关闭云端精品视频生成（provider=none）")
+            api_mode = os.environ.get("TWIN_VIDEO_API_MODE", "").strip()
+            if api_mode == "dashscope_standard":
+                api_key = str(cfg.get("standard_api_key") or cfg["api_key"]).strip()
+                tp_base = str(cfg.get("base_url") or "https://dashscope.aliyuncs.com").rstrip("/")
+            else:
+                api_key = str(cfg["api_key"]).strip()
+                tp_base = str(cfg.get("token_plan_base_url") or cfg.get("base_url") or "https://token-plan.cn-beijing.maas.aliyuncs.com").rstrip("/")
+            hq_model = str(os.environ.get("TWIN_VIDEO_MODEL") or cfg.get("hq_video_model") or cfg.get("model") or "wan3.0-video").strip()
+            hq_resolution = str(cfg.get("hq_video_resolution") or cfg.get("resolution") or "720P").strip()
 
             ref_img = self.poster_image_path
             if not ref_img.is_file():
